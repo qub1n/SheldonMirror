@@ -45,7 +45,7 @@ Pro aktualizaci samotné ikony bez zastavení služby použijte `powershell.exe 
 
 Instalační účet může přímo měnit soubor threads.txt v datovém adresáři. Služba načítá nastavení po 750 ms. Při změně uloží rozpracované úlohy a znovu rozdělí práci. V logu se objeví stop a start výpočtu. Proces služby zůstává spuštěný. Při vypnuté službě se nastavení uplatní při příštím spuštění.
 
-Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda mirror-sweep-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
+Pro aktualizaci samotného výpočetního jádra lze spustit [Aktualizovat.cmd](../windows/Aktualizovat.cmd) a potvrdit výzvu správce. Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda last-digit-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
 
 ### Zrcadla bez součinu
 
@@ -56,6 +56,10 @@ Ve statistikách je pod hlavním plánem samostatná záložka **Zrcadla bez sou
 Pro p < q a n < m procházíme větší pořadí m a počítáme n obrácením číslic m. Stejně jako v [průzkumu](mirror-patterns.md) stačí jeden směr, takže m smí končit nulou. Pokud obrácení menšího n dává větší m, nemohlo se zkrátit a opačný směr funguje také. Pro m < 2b je buď m jednociferné, nebo má tvar [1,d]. Při d > 0 nemůže být obrácené číslo menší, při d = 0 je n = 1 a prvočíslo 2 nemůže vytvořit dvojici s větším zrcadlem. Proto stačí b ≤ π(meze)/2. Dvě různá prvočísla musejí mít obrácené číslice a s pořadími tvořit čtyři různá čísla. Součin nesmí odpovídat žádnému pořadí.
 
 Služba ověřuje i jednotlivé příklady z obou starších průzkumů podle nově vytvořeného síta. Do tabulky mirrors se každý případ uloží jednou podle (b,p,q). Nálezy se zapisují do search.log a do exportu mirrors.csv. Původní oznámení zůstávají určena pro plné řešení a kontrolu. Záznam mirror_progress má vlastní kontrolní součet. Nálezy z průzkumů nezvyšují pokrytí průchodu. Nad miliardou může služba zachytit zrcadla při ověřování kandidátů hlavního plánu. Samostatný průchod tam nepokračuje. Údaje o pokrytí hlavního plánu se na zrcadla bez součinu nevztahují.
+
+### Kontrola poslední číslice
+
+[Zkratka pro malé bloky](rank-digits.md#poslední-číslice-součinu) je aktivní pouze v hlavním hledání se součinem. Počty použití eviduje databáze ve statistikách úloh pod názvy `residue pairs` a `residue block`. Průchod bez součinové podmínky tento filtr nepoužívá.
 
 ### Přednost základů s vysokým skóre
 

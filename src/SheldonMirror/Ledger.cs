@@ -7,7 +7,7 @@ using System.Text;
 public sealed class Ledger : IDisposable
 {
     const string Version = "box-1";
-    const string Engine = "mirror-sweep-1";
+    const string Engine = "last-digit-1";
     readonly SqliteConnection db;
     readonly string folder;
     readonly Lock gate = new();

@@ -7,7 +7,7 @@ public readonly record struct Range64(long L, long H)
 public record Box(long From, long To, Range64[] Axes, int K = 0);
 public record Candidate(long B, long P, long Q, long N, long M);
 
-public class Search(Action<Candidate> submit, bool lattice = true, bool rankDigits = true)
+public partial class Search(Action<Candidate> submit, bool lattice = true, bool rankDigits = true, bool residues = true)
 {
     public Dictionary<string, long> Stats = new();
     public void Mark(string reason) => Stats[reason] = Stats.GetValueOrDefault(reason) + 1;
@@ -99,6 +99,7 @@ public class Search(Action<Candidate> submit, bool lattice = true, bool rankDigi
                 if (!RankDigits.Contract(x, ref e, rp, rq)) { Mark("rank density"); return; }
                 (emin, emax) = (e.L, e.H);
             }
+            if (residues && rankDigits && emin <= emax && ResiduePairs(box, l, h, j, t, (long)emin, (long)emax)) return;
             if (emin > emax || !Polytope.Contract(x, l, h, emin, emax)) { Mark("polytope"); return; }
             var (b, a, c, d) = (x[0], x[1], x[2], x[3]);
             if (a.Width == 0 && d.Width == 0)
@@ -126,6 +127,7 @@ public class Search(Action<Candidate> submit, bool lattice = true, bool rankDigi
         }
         else if (basis.Width == 0)
         {
+            if (residues && rankDigits && ResidueBlock(box, l, h, j, t)) return;
             if (Blocks(box, k, l, h, j, t)) return;
         }
 

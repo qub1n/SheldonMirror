@@ -105,3 +105,42 @@ Výsledek musí být celé číslo větší než obě číslice. Tím je splněn
 Je-li známo pořadí n, musí navíc n mod b = ac mod b. Když také |n−ac| < b, jde společně o postačující test rovnosti, protože jediný násobek b v otevřeném intervalu (−b,b) je nula. Ve [111 dvojciferných případech](../data/mirror-k2-400m.csv) splnila kongruenci z 222 orientací pouze 73 v základu 10. Ve víceciferných případech se objevují i falešné shody.
 
 Ve sjednocení obou průzkumů po odstranění duplicit a plného řešení je 123 dvojic. Nejmenší relativní odchylka součinu od skutečného pořadí je 450 964 / 16 063 609, tedy přibližně 2,81 % pro 296 316 973 v základu 17 366. Pouze tři ze 246 orientací mají odchylku do 10 %. Jde o popis omezeného vzorku, nikoli odhad pravděpodobnosti dalšího řešení.
+
+## Poslední číslice součinu
+
+U dvojciferného případu měla poslední číslice e už dříve meze z odhadu π(q) a z intervalů hustoty. [Nová větev](../src/SheldonMirror/LastDigit.cs) použije tyto meze ještě před mnohostěnem a mřížkou. Pro každou trojici b,c,d platí
+
+$$ac=bd+e, \quad 1\le e<c, \quad m=be+d.$$
+
+Používáme stejné meze jako původní 4D větev. Z horní meze e < c plyne, že v otevřeném intervalu (bd,bd+c) může ležet jediný násobek c. Nutně tedy
+
+$$a=\lfloor bd/c\rfloor + 1.$$
+
+Pokud c dělí bd, dostaneme e = c a trojice nevyhovuje. Jinak prověříme rozsahy číslic, součinu a obráceného pořadí a předáme kandidáta standardní kontrole. Mez pro e z intervalu j ≤ m ≤ t se počítá pro každé b,d zvlášť. Počítáme nejvýše 256 trojic v jednom bloku a nejvýše 16 základů. Ve větších blocích pokračuje původní algoritmus. V plánu do 10¹⁸ je b ≤ 6 480 740 698, číslice a,c,d ≤ 10⁹ a hodnoty bd, ab+c, cb+a se vejdou do znaménkového 64bitového typu.
+
+U delších zápisů označme n součin všech číslic a w největší mocninu b nepřevyšující n. Při obrácení n je koeficient u w roven n mod b. Proto z j ≤ R_b(n) ≤ t vyplývá
+
+$$\lfloor j/w\rfloor \le n\bmod b \le \lfloor t/w\rfloor.$$
+
+To platí také pro n končící nulou. Výpočet přímo prochází nejvýše 1 024 kombinací v bloku s jediným základem a společnou délkou pořadí. Součin kladných číslic roste neklesajícím způsobem, proto lze před násobením další číslici shora omezit podílem horní meze pořadí a dosavadního součinu. Po levném testu poslední číslice se dopočítá celé obrácené pořadí v Int128. Pokud se v intervalu mění délka pořadí nebo je blok větší, zůstává původní postup. Ani jedna zkratka neomezuje průchod bez součinové podmínky.
+
+### Porovnání s předchozí verzí
+
+[Benchmark](../tests/Tests/ResidueTests.cs) je spustitelný z kořene repozitáře příkazem `dotnet run -c Release --project tests/Tests -- --residues 6`. Přepínač residues mění pouze dvě výše uvedené větve. Referenční postup zachovává mřížku, hustotu a blokovou faktorizaci. Běžel jeden pracovní proces s jedním vláknem při běžící službě. První dvojice běhů zahřála cache, dalších šest střídalo pořadí obou variant. [Naměřené hodnoty](../data/residue-benchmark.csv) uvádějí i zahřátí pod číslem 0.
+
+| Rozsah a délka | Původní medián (ms) | Nový medián (ms) | Zrychlení | Boxy před | Boxy po |
+|---|---:|---:|---:|---:|---:|
+| Uložené, 2 číslice | 88,78 | 9,96 | 8,91× | 2 040 | 402 |
+| Uložené, 3 číslice | 1 063,01 | 352,15 | 3,02× | 106 158 | 36 616 |
+| Uložené, 4 číslice | 944,83 | 47,80 | 19,77× | 68 539 | 4 017 |
+| Plánovač do 10⁶, 2 číslice | 124,55 | 61,21 | 2,03× | 34 669 | 20 261 |
+| Plánovač do 10⁶, 3 číslice | 546,80 | 186,25 | 2,94× | 76 350 | 27 380 |
+| Plánovač do 10⁶, 4 číslice | 661,48 | 184,07 | 3,59× | 73 351 | 13 531 |
+| Bez priorit do 10⁸, 2 číslice | 545,58 | 465,53 | 1,17× | 152 976 | 132 298 |
+| Bez priorit do 10⁵, 3 číslice | 104,94 | 98,54 | 1,06× | 47 727 | 47 727 |
+| Bez priorit do 10⁵, 4 číslice | 91,21 | 75,59 | 1,21× | 28 329 | 27 761 |
+| Bez priorit do 10⁵, 5 a více číslic | 56,81 | 44,60 | 1,27× | 16 685 | 15 987 |
+
+Pro součet délek 2 až 4 používáme medián šesti součtů za jednotlivá kola. Na [11 uložených blocích](../tests/Tests/residue-boxes.csv) z rozpracovaného plánu s pevným základem byly časy 2 119,45 a 412,54 ms (5,14×). Při vyhodnocení všech kořenů těchto délek do 10⁶ se ScoredWork vyšly časy 1 331,37 a 432,76 ms (3,08×). Vzorek uložených bloků je účelově omezený velikostí a délkou. Měření nezahrnuje zápisy do SQLite, externí ověření prvočíselných pořadí ani nezávislý průchod bez součinu. Nelze z něj určit zrychlení celého plánu.
+
+Všechny běhy porovnaly počet a množinu odevzdaných kandidátů. Samotné uložené bloky neměly žádný zásah. Neprázdnou kontrolu poskytly 73 v základu 10 a samostatný test 21 dřívějších kandidátů. Testy dále porovnaly 50 000 náhodných případů s přímým obrácením číslic včetně koncových nul.

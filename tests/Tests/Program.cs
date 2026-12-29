@@ -3,6 +3,11 @@ using Z = System.Numerics.BigInteger;
 using System.Text.Json;
 
 void Assert(bool ok, string s = "failed") { if (!ok) throw new Exception(s); }
+if (args.Contains("--residues"))
+{
+    ResidueTests.Benchmark(int.Parse(args[Array.IndexOf(args, "--residues") + 1]));
+    return;
+}
 if (args.Contains("--rank-original"))
 {
     RankDigitTests.Benchmark(100000000, 2, false);
@@ -33,6 +38,7 @@ if (args.Contains("--scores"))
         Console.WriteLine($"{b.Axes[0]} {BasePriority.Best(b.Axes[0])} {t.Elapsed}");
     return;
 }
+ResidueTests.Check();
 MirrorTests.Run();
 ScoreTests.Run();
 RankDigitTests.Run();
