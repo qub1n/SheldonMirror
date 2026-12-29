@@ -19,7 +19,7 @@ Pro náhodně vybraný řádek uložené tabulky je podíl přesných shod nulov
 
 V oknech ±100, ±1 000, ±10 000 a ±100 000 jsou 1, 2, 3 a 6 případů. Všechny pocházejí z původního rozsahu. Při předpokladu lokální rovnoměrnosti dává podíl případů dělený šířkou okna od 1 ku 36,8 tisíce až po 1 ku 6,1 milionu. Tak vysoká citlivost na volbu okna nedovoluje věrohodnou extrapolaci na nulu.
 
-Cíl 1 000 nebyl dosažen. V předposlední dekádě p (10⁸ až 10⁹) přibylo 42 kandidátů a v poslední 88 při desetinásobné šířce. Průchod do 10¹⁰ trval 196 sekund při nízké prioritě se šesti pracovníky. I při zachování výtěžnosti poslední dekády by dalších 817 kandidátů vyžadovalo projít přibližně 84 miliard dalších hodnot p. Výtěžnost na miliardu přitom klesla. Dlouhodobá kampaň nebyla spuštěna.
+Cíl 1 000 nebyl dosažen. V předposlední dekádě p (10⁸ až 10⁹) přibylo 42 kandidátů a v poslední 88 při desetinásobné šířce. Průchod do 10¹⁰ trval 196 sekund při nízké prioritě se šesti pracovníky. I při zachování výtěžnosti poslední dekády by dalších 817 kandidátů vyžadovalo projít přibližně 84 miliard dalších hodnot p. Výtěžnost na miliardu přitom klesla. Na tento experiment navazuje samostatný dlouhodobý běh.
 
 ## Metoda a reprodukce
 
@@ -38,3 +38,7 @@ python experiments/LongProduct/analyze.py
 ```
 
 Hranice intervalu jsou včetně dolní a bez horní. Další samostatný blok může začít přesně na 10 000 000 000. Před kontrolou lze spojit nezávislé dokončené bloky bez hlaviček. [Analýza](../experiments/LongProduct/analyze.py) funguje i přímo nad [uloženými výsledky](../data/long-product.csv).
+
+## Navazující běh do alespoň 1 000 kandidátů
+
+Na Windows sestavíme izolovanou kopii příkazem `dotnet build experiments/LongProduct -c Release -o build/long1000/bin`. Spuštění a obnovení z kořene projektu zajišťuje `python -u experiments/LongProduct/campaign.py`. Výpočet má prioritu Idle a šest pracovníků. Zahrnuje výchozích 183 řádků a bloky po dvou miliardách od 10¹⁰. Nedokončený blok se zopakuje. V adresáři build/long1000 se ukládá stav do status.txt, dokončené bloky do samostatných CSV a po kontrole celé dávky výsledek do verified.csv a report.md. Po dosažení cíle se dokončí poslední blok. Aktuální implementace podporuje horní mez p do 10¹³, po jejím vyčerpání by vyžadovala rozšíření.
