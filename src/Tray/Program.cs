@@ -41,6 +41,19 @@ static class Program
         }
         var state = menu.Items.Add(Name);
         state.Enabled = false;
+        StatisticsForm? statistics = null;
+        void ShowStatistics()
+        {
+            if (statistics == null || statistics.IsDisposed)
+                statistics = new StatisticsForm(Path.Combine(Data, "search.db"));
+            statistics.Show();
+            if (statistics.WindowState == FormWindowState.Minimized)
+                statistics.WindowState = FormWindowState.Normal;
+            statistics.Activate();
+        }
+        icon.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowStatistics(); };
+        menu.Items.Add("Statistiky hledání…", null, (_, _) => ShowStatistics());
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Zapnout i po restartu", null, (_, _) => Toggle("on"));
         menu.Items.Add("Vypnout do dalšího zapnutí", null, (_, _) => Toggle("off"));
         var processors = new ToolStripMenuItem();
@@ -106,6 +119,7 @@ static class Program
         timer.Tick += (_, _) => Refresh();
         timer.Start();
         Refresh();
+        if (args.Contains("--statistics")) ShowStatistics();
         Application.Run();
         icon.Visible = false;
     }

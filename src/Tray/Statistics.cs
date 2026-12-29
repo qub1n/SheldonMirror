@@ -1,0 +1,135 @@
+using Microsoft.Data.Sqlite;
+using System.Numerics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MirrorStats;
+
+internal record Axis(long L, long H);
+internal record Region(long From, long To, int K, Axis[] Axes)
+{
+    public BigInteger Volume => Axes.Aggregate(BigInteger.One, (size, a) => size * (a.H - a.L + 1));
+}
+
+internal record Job(string Id, string State, long Boxes, Region Root, Region? Next,
+    BigInteger Remaining, double? Speed = null, double? Seconds = null)
+{
+    // Round down so a tiny nonempty frontier never appears finished.
+    public int BasisPoints => (int)((Root.Volume - Remaining) * 10000 / Root.Volume);
+}
+internal record Hit(string State, long B, long P, long Q, long N, long M,
+    long? PiP, long? PiQ, string Evidence);
+internal record Snapshot(List<Job> Jobs, long Boxes, long Analytic, Dictionary<string, long> Counts,
+    List<Hit> Hits, int Page, double? Speed = null)
+{
+    public const int PageSize = 100;
+    public long HitCount => Counts.Values.Sum();
+    static readonly JsonSerializerOptions Options = new() { NumberHandling = JsonNumberHandling.AllowReadingFromString };
+
+    public static Snapshot Read(string path, int page, bool stopped)
+    {
+        try { return Load(path, page); }
+        catch (SqliteException e) when (stopped && e.SqliteErrorCode is 8 or 14 &&
+            File.Exists(path) && !File.Exists(path + "-wal"))
+        {
+            // A cleanly stopped WAL database can lack its sidecars. A tray user
+            // has no write permission for creating them in ProgramData.
+            return Load(new Uri(Path.GetFullPath(path)).AbsoluteUri + "?immutable=1", page);
+        }
+    }
+
+    static Snapshot Load(string source, int page)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = source,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+            DefaultTimeout = 2
+        }.ToString());
+        db.Open();
+        using var tx = db.BeginTransaction(deferred: true);
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT id,state,root,stack,coalesce(json_extract(stats,'$.boxes'),0),
+                coalesce(json_extract(stats,'$.analytic'),0)
+            FROM roots ORDER BY rowid
+            """;
+        List<Job> jobs = [];
+        long boxes = 0, analytic = 0;
+        using (var r = cmd.ExecuteReader())
+        {
+            while (r.Read())
+            {
+                var root = JsonSerializer.Deserialize<Region>(r.GetString(2), Options)!;
+                var stack = JsonSerializer.Deserialize<Region[]>(r.GetString(3), Options)!;
+                BigInteger remaining = stack.Aggregate(BigInteger.Zero, (s, x) => s + x.Volume);
+                long count = r.GetInt64(4);
+                jobs.Add(new(r.GetString(0), r.GetString(1), count, root, stack.LastOrDefault(), remaining));
+                boxes += count;
+                analytic += r.GetInt64(5);
+            }
+        }
+        Dictionary<string, long> counts = [];
+        cmd.CommandText = "SELECT state,count(*) FROM hits GROUP BY state";
+        using (var r = cmd.ExecuteReader())
+            while (r.Read()) counts.Add(r.GetString(0), r.GetInt64(1));
+
+        page = (int)Math.Clamp(page, 0L, Math.Max(0, counts.Values.Sum() - 1) / PageSize);
+        cmd.CommandText = """
+            SELECT state,b,p,q,n,m,piP,piQ,backend FROM hits
+            ORDER BY CASE state WHEN 'confirmed' THEN 0 WHEN 'unresolved' THEN 1
+              WHEN 'control' THEN 2 ELSE 3 END, rowid DESC
+            LIMIT @size OFFSET @skip
+            """;
+        cmd.Parameters.AddWithValue("@size", PageSize);
+        cmd.Parameters.AddWithValue("@skip", (long)page * PageSize);
+        List<Hit> hits = [];
+        using (var r = cmd.ExecuteReader())
+            while (r.Read())
+                hits.Add(new(r.GetString(0), r.GetInt64(1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4),
+                    r.GetInt64(5), r.IsDBNull(6) ? null : r.GetInt64(6), r.IsDBNull(7) ? null : r.GetInt64(7), r.GetString(8)));
+        tx.Commit();
+        return new(jobs, boxes, analytic, counts, hits, page);
+    }
+}
+
+internal class RateWindow
+{
+    readonly Queue<(double Time, long Boxes, Dictionary<string, Job> Active)> samples = new();
+    int previousWorkers;
+    double last;
+
+    public Snapshot Measure(Snapshot current, double now, int workers)
+    {
+        if (workers != previousWorkers || now - last > 12 || now < last) samples.Clear();
+        previousWorkers = workers;
+        last = now;
+        if (workers == 0) return current with { Speed = 0 };
+        while (samples.Count > 0 && now - samples.Peek().Time > 60) samples.Dequeue();
+        var active = current.Jobs.Where(j => j.State == "running").ToDictionary(j => j.Id);
+        if (samples.Count > 0 && samples.Peek().Boxes > current.Boxes) samples.Clear();
+        samples.Enqueue((now, current.Boxes, active));
+        var start = samples.Peek();
+        double elapsed = now - start.Time;
+        if (elapsed < 3.5) return current;
+
+        Job Estimate(Job job)
+        {
+            if (job.State != "running") return job;
+            var first = samples.First(s => s.Active.ContainsKey(job.Id));
+            var previous = first.Active[job.Id];
+            double seconds = now - first.Time;
+            if (seconds < 3.5 || previous.Boxes > job.Boxes) return job;
+            double speed = (job.Boxes - previous.Boxes) / seconds;
+            // Count recent progress only. The first contraction can remove
+            // most of a root instantly, before expensive enumeration starts.
+            var covered = previous.Remaining - job.Remaining;
+            double? eta = seconds >= 8 && covered > 0 && job.Remaining > 0 && speed > 0
+                ? seconds * ((double)job.Remaining / (double)covered) : null;
+            return job with { Speed = speed, Seconds = eta };
+        }
+        return current with { Speed = (current.Boxes - start.Boxes) / elapsed, Jobs = current.Jobs.Select(Estimate).ToList() };
+    }
+}

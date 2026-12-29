@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Elevated,[switch]$BuildOnly,[switch]$Remove,[switch]$Start,
+param([switch]$Elevated,[switch]$BuildOnly,[switch]$Remove,[switch]$Start,[switch]$TrayOnly,[switch]$UserTray,
       [ValidateRange(1,65535)][int]$Threads=1,[switch]$ResetThreads,
       [ValidatePattern('^S-1-[0-9-]+$')][string]$OwnerSid)
 $ErrorActionPreference='Stop'
@@ -9,12 +9,21 @@ $bin=Join-Path $env:ProgramFiles 'SheldonMirror'
 $data=Join-Path $env:ProgramData 'SheldonMirror'
 $tray=Join-Path $bin 'SheldonTray.exe'
 $run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$userBin=Join-Path $env:LOCALAPPDATA 'SheldonMirror\Tray'
+$userExe=Join-Path $userBin 'SheldonTray.exe'
+if ($UserTray) {
+    if ($Elevated) {throw 'Use UserTray without elevation'}
+    $TrayOnly=$true
+}
+if ($TrayOnly -and ($Remove -or $Start -or $ResetThreads)){throw 'TrayOnly only updates the notification application'}
 if (!$Elevated) {
     if (!$Remove) {
-        foreach ($app in 'SheldonMirror','Tray') {
-            dotnet publish "$root\src\$app" -c Release -r win-x64 --self-contained false -o "$stage\$app"
-            if ($LASTEXITCODE) {throw 'Publish failed'}
-        }
+        dotnet publish "$root\src\Tray" -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$stage\TrayBundle"
+        if ($LASTEXITCODE) {throw 'Tray publish failed'}
+    }
+    if (!$Remove -and !$TrayOnly) {
+        dotnet publish "$root\src\SheldonMirror" -c Release -r win-x64 --self-contained false -o "$stage\SheldonMirror"
+        if ($LASTEXITCODE) {throw 'Service publish failed'}
         $zip=Join-Path $root 'build\pc.zip'
         $sha='bb9b23bc3520fcc7ecbb63f16f4b23f33d2672aae776206ab3993c1b17c96cfd'
         if (!(Test-Path $zip)) {
@@ -22,26 +31,54 @@ if (!$Elevated) {
         }
         if ((Get-FileHash $zip).Hash -ne $sha){throw 'primecount checksum mismatch'}
         Expand-Archive $zip "$stage\SheldonMirror" -Force
-        if ($BuildOnly){return}
+    }
+    if ($BuildOnly){return}
+    if ($UserTray){
+        if (!(Get-Service SheldonMirror -ErrorAction SilentlyContinue)){throw 'Install SheldonMirror first'}
+        New-Item -ItemType Directory -Force -Path $userBin | Out-Null
+        $session=(Get-Process -Id $PID).SessionId
+        Get-Process -Name SheldonTray -ErrorAction SilentlyContinue | Where-Object {
+            $_.SessionId -eq $session -and $_.Path -in $tray,$userExe
+        } | ForEach-Object {
+            Stop-Process -Id $_.Id
+            $_.WaitForExit()
+        }
+        Copy-Item -LiteralPath "$stage\TrayBundle\SheldonTray.exe" -Destination $userExe -Force
+        New-ItemProperty $run -Name SheldonMirror -Value ('"'+$userExe+'"') -PropertyType String -Force | Out-Null
+        Start-Process -FilePath $userExe -ArgumentList '--statistics' -WindowStyle Normal
+        return
     }
     $currentSid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $options="-Elevated -Threads $Threads -OwnerSid $currentSid"
     if ($PSBoundParameters.ContainsKey('Threads')){$options+=' -ResetThreads'}
     if ($Remove){$options+=' -Remove'}
     if ($Start){$options+=' -Start'}
+    if ($TrayOnly){$options+=' -TrayOnly'}
     $p=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File ""$PSCommandPath"" $options" -Wait -PassThru
     if ($p.ExitCode){throw "Installation failed ($($p.ExitCode)). See build\install.log"}
+    Get-Process -Name SheldonTray -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $userExe} | Stop-Process
     if ($Remove){
         Remove-ItemProperty $run -Name SheldonMirror -ErrorAction SilentlyContinue
     } else {
         New-ItemProperty $run -Name SheldonMirror -Value ('"'+$tray+'"') -PropertyType String -Force | Out-Null
-        Start-Process -FilePath $tray -WindowStyle Hidden
+        if ($TrayOnly) {Start-Process -FilePath $tray -ArgumentList '--statistics' -WindowStyle Normal}
+        else {Start-Process -FilePath $tray -WindowStyle Hidden}
     }
     return
 }
 
 try {
     $svc=Get-Service -Name SheldonMirror -ErrorAction SilentlyContinue
+    if ($TrayOnly) {
+        if (!$svc -or !(Test-Path -LiteralPath $tray)){throw 'Install SheldonMirror first'}
+        if ((Get-Item -LiteralPath $bin).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected link'}
+        Get-Process -Name SheldonTray -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $tray} | ForEach-Object {
+            Stop-Process -Id $_.Id -Force
+            $_.WaitForExit()
+        }
+        Copy-Item -LiteralPath "$stage\TrayBundle\SheldonTray.exe" -Destination $tray -Force
+        return
+    }
     $command='"'+$bin+'\SheldonMirror.exe" service --db "'+$data+'\search.db" --threads '+$Threads
     if ($svc){
         $old=Get-CimInstance Win32_Service -Filter "Name='SheldonMirror'"
@@ -83,7 +120,8 @@ try {
     }
     icacls.exe $setting /grant:r "*${OwnerSid}:(R,W)"
     if ($LASTEXITCODE){throw 'Settings ACL failed'}
-    foreach ($app in 'SheldonMirror','Tray'){Copy-Item "$stage\$app\*" -Destination $bin -Force -Recurse}
+    Copy-Item "$stage\SheldonMirror\*" -Destination $bin -Force -Recurse
+    Copy-Item -LiteralPath "$stage\TrayBundle\SheldonTray.exe" -Destination $tray -Force
     $mode=if ($Start){'auto'}else{'demand'}
     $action=if ($svc){'config'}else{'create'}
     & sc.exe $action SheldonMirror binPath= ($command.Replace('"','\"')) start= $mode obj= 'NT AUTHORITY\LocalService'

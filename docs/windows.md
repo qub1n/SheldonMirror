@@ -4,6 +4,7 @@
 
 Po přihlášení vyhledejte v oznamovací oblasti ikonu „i“ s popiskem SheldonMirror. Může být schovaná pod šipkou. Klikněte pravým tlačítkem.
 
+- **Statistiky hledání** otevřou průběh výpočtu. Funguje i dvojklik levým tlačítkem. Zavření okna nechá běžet ikonu i službu.
 - **Zapnout i po restartu** spustí službu a nastaví automatický start Windows.
 - **Vypnout do dalšího zapnutí** zastaví výpočet a přepne službu na ruční start. Přerušení tak přežije restart.
 - **Počet procesorů** nabízí 1 až počet dostupných logických procesorů. Zaškrtnutá hodnota je maximální počet souběžných výpočetních vláken. Windows vybírá konkrétní jádra. Při malém počtu zbývajících úloh může být vytížení nižší. Volba zůstane uložená i po restartu.
@@ -14,6 +15,16 @@ Změna režimu služby vyžaduje potvrzení správce. Samotné Stop-Service pone
 
 Windows odděluje služby od plochy. Služba zapíše nález do databáze, logu a souboru found-*.txt. Ikona kontroluje tyto soubory po 10 sekundách i po novém přihlášení a odešle oznámení jednou na uživatelský profil. Doručení závisí na nastavení oznámení Windows. Kontrolní 73/37 je výslovně odlišené od nového objevu. Všichni místní uživatelé mohou číst data služby.
 
+## Statistiky hledání
+
+Okno každé dvě sekundy načte konzistentní snímek SQLite pouze pro čtení. Řádek aktivní úlohy ukazuje pásmo maxima obou prvočísel, délku zápisu a základ dalšího boxu při posledním checkpointu. Podržením myši nad základem zobrazíte intervaly číslic. Volba **Všechny úlohy** zahrnuje i čekající a dokončené oblasti.
+
+Dokončené úlohy mají různé náklady. Box je jeden zpracovaný uzel vyhledávacího stromu. Pokrytí konkrétní úlohy je jedna minus součet objemů zbývajících disjunktních boxů dělený původním objemem. Objem je součin počtů celých hodnot na každé ose, včetně d u dvojciferných čísel. Počítá se s přesnými celými čísly a zobrazené procento je zaokrouhlené dolů. Pokrytí obsahuje i kombinace vyloučené matematickými filtry. Stav nevyřešeného ověření zůstává samostatný.
+
+Rychlost vychází z rozdílu počtu uložených kroků za posledních nejvýše 60 sekund od otevření okna. Po 8 sekundách se odhaduje zbývající čas úlohy jako objem zbývajících boxů dělený rychlostí úbytku objemu za totéž období. Odhad se objeví při měřitelném postupu. Souhrn ukazuje nejdelší odhad mezi souběžnými úlohami. Nezapočítává frontu. Jediný matematický řez může vyřadit obrovský objem, takže odhady mohou kolísat i o několik řádů. Změna počtu vláken zahájí nové měření.
+
+V tabulce kandidátů mají přednost potvrzené nálezy a otevřená ověření. Následuje kontrolní řešení a vyřazené dvojice. Sloupce n a m obsahují hodnoty očekávané podle číslic. π(p) a π(q) jsou skutečná pořadí, pokud byla spočítána. Pomlčka značí chybějící výpočet. Na název stavu lze najet myší pro zdroj ověření. Ctrl+C zkopíruje vybraný řádek.
+
 ## Instalace a testy
 
 Vyžaduje Windows x64, SDK .NET 10 a Windows Desktop Runtime 10. Příkazy spouštějte z kořene repozitáře. Instalační skript publikuje obě aplikace, ověřuje SHA-256 archivu primecount 9.1 a pro registraci služby vyvolá UAC. Knihovny i licence primecount zůstanou vedle EXE.
@@ -21,6 +32,7 @@ Vyžaduje Windows x64, SDK .NET 10 a Windows Desktop Runtime 10. Příkazy spou�
 ```powershell
 dotnet build -c Release
 dotnet run -c Release --project tests/Tests
+dotnet run -c Release --project tests/TrayTests
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -BuildOnly
 Copy-Item build\install\SheldonMirror\primecount.exe tests\Tests\bin\Release\net10.0
 dotnet run -c Release --project tests/Tests -- --primecount
@@ -28,6 +40,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -Sta
 ```
 
 Bez -Start je nová instalace ruční. Aktualizaci spusťte stejným příkazem bez -Threads, chcete-li zachovat uloženou volbu. Parametr -Remove odebere registraci služby a ikony, zachová programové soubory i data. Pro samostatný výpočet mimo instalaci umístěte primecount vedle spustitelného souboru. Vlastní CLI databázi založte v samostatné složce, protože log a notifikace se vztahují ke složce.
+
+Pro aktualizaci samotné ikony bez zastavení služby použijte `powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -UserTray`. Tato volba aktualizuje soubor `%LOCALAPPDATA%\SheldonMirror\Tray\SheldonTray.exe` a jeho spouštění po přihlášení aktuálního uživatele. Varianta `-TrayOnly` aktualizuje kopii v Program Files s potvrzením správce.
 
 Instalační účet může přímo měnit soubor threads.txt v datovém adresáři. Služba načítá nastavení po 750 ms. Při změně uloží rozpracované úlohy a znovu rozdělí práci. V logu se objeví stop a start výpočtu. Proces služby zůstává spuštěný. Při vypnuté službě se nastavení uplatní při příštím spuštění.
 
