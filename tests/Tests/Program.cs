@@ -26,6 +26,14 @@ if (args.Contains("--rank-benchmark"))
     RankDigitTests.Benchmark(100000000);
     return;
 }
+if (args.Contains("--scores"))
+{
+    var t = System.Diagnostics.Stopwatch.StartNew();
+    foreach (var b in Search.Plan(Max).Where(b => b.K == 2).Reverse())
+        Console.WriteLine($"{b.Axes[0]} {BasePriority.Best(b.Axes[0])} {t.Elapsed}");
+    return;
+}
+ScoreTests.Run();
 RankDigitTests.Run();
 var rnd = new Random(7037);
 for (int test = 0; test < 10000; test++)

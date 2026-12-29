@@ -7,7 +7,7 @@ using System.Text;
 public sealed class Ledger : IDisposable
 {
     const string Version = "box-1";
-    const string Engine = "rank-density-1";
+    const string Engine = "base-score-1";
     readonly SqliteConnection db;
     readonly string folder;
     readonly Lock gate = new();
@@ -184,59 +184,76 @@ public sealed class Ledger : IDisposable
             }
             Publish();
             foreach (var r in Rows("SELECT id FROM roots WHERE state='unresolved'")) Finish(r[0], "completed");
-            var ids = Rows("SELECT id FROM roots WHERE state IN ('pending','error') ORDER BY rowid");
-            var queue = System.Collections.Concurrent.Partitioner.Create(ids,
-                System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering);
-            Parallel.ForEach(queue, new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = token }, row =>
+            var queue = new PriorityQueue<(string Id, ScoredWork Work, Dictionary<string, long> Stats), (double, long)>();
+            long sequence = 0;
+            foreach (var row in Rows("SELECT id,stack,checksum,stats FROM roots WHERE state IN ('pending','error') ORDER BY rowid"))
             {
-                string id = row[0];
-                try
+                token.ThrowIfCancellationRequested();
+                if (Hash(row[1]) != row[2]) throw new IOException("Checkpoint checksum mismatch");
+                var work = new ScoredWork(Parse<List<Box>>(row[1]));
+                queue.Enqueue((row[0], work, Parse<Dictionary<string, long>>(row[3])), (-work.Next.Score, sequence++));
+            }
+            Parallel.For(0, threads, new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = token }, worker =>
+            {
+                while (!token.IsCancellationRequested)
                 {
-                    string[] saved;
+                    string id;
+                    ScoredWork work;
+                    Dictionary<string, long> stats;
                     lock (gate)
                     {
-                        saved = Rows("SELECT stack,stats,checksum FROM roots WHERE id=@0", id).Single();
+                        if (queue.Count == 0) return;
+                        (id, work, stats) = queue.Dequeue();
                         Exec("UPDATE roots SET state='running' WHERE id=@0", id);
                     }
-                    if (Hash(saved[0]) != saved[2]) throw new IOException("Checkpoint checksum mismatch");
-                    var stack = Parse<List<Box>>(saved[0]);
-                    var hits = new List<(Candidate, Evidence)>();
-                    var verifier = new Verifier(token);
-                    var solver = new Search(c => hits.Add((c, verifier.Verify(c)))) { Stats = Parse<Dictionary<string, long>>(saved[1]) };
-                    var timer = Stopwatch.StartNew();
-                    while (stack.Count > 0)
+                    try
                     {
-                        var box = stack[^1]; stack.RemoveAt(stack.Count - 1);
-                        solver.Step(box, stack);
-                        if (stack.Count != 0 && timer.ElapsedMilliseconds < 2000 && hits.Count == 0 && !token.IsCancellationRequested) continue;
-                        string data = Json(stack);
-                        lock (gate)
+                        if (stats.TryAdd("score_started", 1) && work.Next.Base != 0)
+                            Log($"priority root={id[..10]} base={work.Next.Base} score={work.Next.Score:F6}");
+                        var hits = new List<(Candidate, Evidence)>();
+                        var verifier = new Verifier(token);
+                        var solver = new Search(c => hits.Add((c, verifier.Verify(c)))) { Stats = stats };
+                        var timer = Stopwatch.StartNew();
+                        while (!work.Empty)
                         {
-                            using var tx = db.BeginTransaction();
-                            foreach (var (candidate, e) in hits) Save(id, candidate, e);
-                            solver.Stats["prime_calls"] = solver.Stats.GetValueOrDefault("prime_calls") + verifier.Calls;
-                            verifier.Calls = 0;
-                            Exec("UPDATE roots SET stack=@1,stats=@2,checksum=@3 WHERE id=@0", id, data, Json(solver.Stats), Hash(data));
-                            Finish(id, stack.Count == 0 ? "completed" : token.IsCancellationRequested ? "pending" : "running");
-                            tx.Commit();
-                            if (hits.Count > 0)
+                            work.Step(solver);
+                            if (!work.Empty && timer.ElapsedMilliseconds < 2000 && hits.Count == 0 && !token.IsCancellationRequested) continue;
+                            work.Refresh();
+                            string data = Json(work.Snapshot().ToList());
+                            bool yieldRoot = timer.ElapsedMilliseconds >= 2000 || token.IsCancellationRequested;
+                            lock (gate)
                             {
-                                Publish();
-                                foreach (var (c, e) in hits) if (e.State == "unresolved") Log($"{c} {e}");
-                                if (first && hits.Any(h => h.Item2.State == "confirmed")) stop.Cancel();
-                                hits.Clear();
+                                using var tx = db.BeginTransaction();
+                                foreach (var (candidate, e) in hits) Save(id, candidate, e);
+                                solver.Stats["prime_calls"] = solver.Stats.GetValueOrDefault("prime_calls") + verifier.Calls;
+                                verifier.Calls = 0;
+                                Exec("UPDATE roots SET stack=@1,stats=@2,checksum=@3 WHERE id=@0", id, data, Json(solver.Stats), Hash(data));
+                                Finish(id, work.Empty ? "completed" : yieldRoot ? "pending" : "running");
+                                tx.Commit();
+                                if (hits.Count > 0)
+                                {
+                                    Publish();
+                                    foreach (var (c, e) in hits) if (e.State == "unresolved") Log($"{c} {e}");
+                                    if (first && hits.Any(h => h.Item2.State == "confirmed")) stop.Cancel();
+                                    hits.Clear();
+                                }
+                                if (clock.Elapsed.TotalMinutes >= 1) { Log(Status()); clock.Restart(); }
                             }
-                            if (clock.Elapsed.TotalMinutes >= 1) { Log(Status()); clock.Restart(); }
+                            if (yieldRoot)
+                            {
+                                if (!work.Empty)
+                                    lock (gate) queue.Enqueue((id, work, stats), (-work.Next.Score, sequence++));
+                                break;
+                            }
+                            token.ThrowIfCancellationRequested();
                         }
-                        timer.Restart();
-                        token.ThrowIfCancellationRequested();
                     }
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-                catch (Exception e)
-                {
-                    lock (gate) { Finish(id, "error"); Log(e.ToString()); }
-                    throw;
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                    catch (Exception e)
+                    {
+                        lock (gate) { Finish(id, "error"); Log(e.ToString()); }
+                        throw;
+                    }
                 }
             });
         }

@@ -45,7 +45,17 @@ Pro aktualizaci samotné ikony bez zastavení služby použijte `powershell.exe 
 
 Instalační účet může přímo měnit soubor threads.txt v datovém adresáři. Služba načítá nastavení po 750 ms. Při změně uloží rozpracované úlohy a znovu rozdělí práci. V logu se objeví stop a start výpočtu. Proces služby zůstává spuštěný. Při vypnuté službě se nastavení uplatní při příštím spuštění.
 
-Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda rank-density-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
+Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda base-score-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
+
+### Přednost základů s vysokým skóre
+
+Služba počítá [skóre základu](base-patterns.md) jako součin r/(r−1) přes všechny různé prvočíselné dělitele čísel b−1 a b+1. Dvojku počítá nejvýše jednou. Pro delší zápisy jde o extrapolaci hypotézy z dvojciferného průzkumu. Skóre nemá vliv na testy kandidátů ani se nepoužívá k vyřazování oblastí. V logu je při prvním spuštění kořene touto verzí uveden základ a jeho skóre.
+
+[BasePriority](../src/SheldonMirror/BasePriority.cs) při výběru maxima prochází aritmetické posloupnosti odpovídající zbytkům ±1 modulo malá prvočísla. Součin vybraných prvočísel dělí b²−1 a pro interval končící v H nepřesáhne H². Nejmenší další prvočísla dávají při tomto omezení optimistickou mez skóre. Tato mez zkracuje pouze výběr priority.
+
+[ScoredWork](../src/SheldonMirror/ScoredWork.cs) oddělí vítězný základ v z intervalu [L,H] a uchová obě neprázdné části [L,v−1] a [v+1,H] se stejnými rozsahy číslic. Tyto tři disjunktní části přesně pokrývají původní interval. V databázi zůstává běžný seznam zbývajících oblastí. Po restartu se priority dopočítají z tohoto seznamu.
+
+Pracovní vlákna vybírají volné kořeny podle skóre a znovu je zařazují přibližně po dvou sekundách. Při shodě rozhoduje pořadí zařazení. Každý kořen má frontu nejvýše 256 oblastí. Při naplnění fronty se kratší strana po vítězi zpracuje do hloubky s předností lépe hodnocené poloviny. Tím se omezuje růst uloženého stavu. Kvůli tomuto omezení a paralelní práci není pořadí globálně sestupné. Nízké skóre může znamenat dlouhé čekání.
 
 Pouze výpočetní část existující služby při nezměněných závislostech aktualizuje příkaz `powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\UpdateEngine.ps1`. Zálohuje také starou výpočetní knihovnu a nechá beze změny aplikaci v oznamovací oblasti, nastavení vláken a způsob spouštění služby.
 
