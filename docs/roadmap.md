@@ -1,5 +1,7 @@
 # Plán vývoje
 
+**Aktualizace 29. 12. 2026:** [Zadání pro Codex](search-application-spec.md) konkretizuje současný cíl úplné domény max(p,q)≤10^18, C# a milníky. [Nová teorie](exhaustive-search-theory.md) eliminuje průchod e a rozšiřuje metody na všechny délky a báze. V případě rozdílů v prioritách platí aktuální specifikace; následující text zachovává dřívější roadmap.
+
 ## 1. Referenční implementace (C#)
 
 - Přesný převod číslic, obrácení, součin; testy s různými délkami zápisu, nulami, velkými základy a přetečením.

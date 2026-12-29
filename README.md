@@ -15,6 +15,10 @@ Hledáme čtveřici navzájem různých kladných celých čísel $(p,q,n,m)$, k
 
 Referenční řešení je $(73,37,21,12)$ při $b=10$. Cílem je **další** řešení, primárně s $\max(p,q)>10^{12}$. Podmínky případné Janečkovy soutěže bude nutné ověřit podle oficiálních pravidel.
 
+## Zadání pro Codex
+
+**Nynější implementační cíl: úplný vyhledávač do 10^18 v C#.** Začni [implementační specifikací](docs/search-application-spec.md) a [novou matematickou teorií](docs/exhaustive-search-theory.md). Dvojciferný prototyp již neiteruje přes číslici e; navržený globální 4D solver a digitové DP mají pokrýt všechny báze, délky a obě orientace. Celý rozsah zatím nebyl prohledán.
+
 ## Dokumentace
 
 | Dokument | Obsah |
@@ -25,6 +29,8 @@ Referenční řešení je $(73,37,21,12)$ při $b=10$. Cílem je **další** ře
 | [Rešerše literatury](docs/literature.md) | Nalezená studie AIM271, vědecké práce, přesnější meze a referenční dvojice |
 | [Odhad četnosti dalších řešení](docs/chance-estimate.md) | Model podle báze a velikosti čísel; řádový odhad a test na 60 milionech zápisů |
 | [Přímé dvojciferné hledání](docs/two-digit-direct-search.md) | Algebraická inverze základu, kongruence a experimenty až do 10^18 |
+| [Úplný rozsah do 10^18](docs/exhaustive-search-theory.md) | Eliminace e; celočíselné pásy, 4D mřížka, digitové DP, rigorózní doména |
+| [Zadání hledací aplikace](docs/search-application-spec.md) | C# implementace, milníky a akceptační testy, checkpointy a coverage |
 | [Plán vývoje](docs/roadmap.md) | Milníky, C# architektura, reprodukovatelnost, ověřování a pokrytí prostoru |
 
 ## Strategie
@@ -37,4 +43,4 @@ Referenční řešení je $(73,37,21,12)$ při $b=10$. Cílem je **další** ře
 
 ## Stav k 29. 12. 2026
 
-Pracovní matematické poznámky a předběžné experimenty jsou zaznamenány; ještě nebyl nalezen nový netriviální případ. Úplná implementace, nezávislé testy a reprodukce předběžných experimentů se teprve připravují. Absence nálezu v omezeném experimentu není důkazem neexistence.
+Pracovní matematické poznámky a předběžné experimenty jsou zaznamenány; ještě nebyl nalezen nový netriviální případ. Nový e-free Python prototyp reprodukoval všech 21 dřívějších prvočíselných kandidátů, které byly přesně vyřazeny; testy signed floor-sum, reverse interval DP a malé úplné oracle prošly. Produkční C# implementace ani globální 4D enumerátor dosud nevznikly. Absence nálezu v omezeném experimentu není důkazem neexistence.
