@@ -1,5 +1,17 @@
 # SheldonMirror
 
+## Spuštění ve Windows
+
+Vyhledávač v C# pro .NET 10 lze provozovat jako nízkoprioritní službu. [Instalace, ovládání, testy a popis pokrytí](docs/windows.md) · [Export stavu nainstalované služby](windows/Stav.cmd)
+
+```powershell
+dotnet build -c Release
+dotnet run -c Release --project tests/Tests
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -Start
+```
+
+Příkaz s `-Start` zapne dlouhodobý výpočet včetně automatického startu po restartu. Pravým tlačítkem na ikonu SheldonMirror u hodin lze výpočet vypnout i znovu zapnout. Výzkumná verze plánuje celý rozsah do 10¹⁸. Úplné prohledání a nezávislá certifikace zůstávají otevřené.
+
 Výzkumný projekt: hledání dalšího netriviálního Sheldonova zrcadla v jedné poziční číselné soustavě. Chceme překonat dosavadní výpočetní rozsahy **matematickými redukcemi a pravděpodobnostně řízeným numerickým hledáním**, ne pouhým procházením prvočísel.
 
 ## Definice cíle
@@ -41,6 +53,6 @@ Referenční řešení je $(73,37,21,12)$ při $b=10$. Cílem je **další** ře
 4. Výsledek potvrdit nezávislým exaktním výpočtem prvočíselnosti, pořadí a všech digitových podmínek.
 5. Oddělit prokázaně prohledané oblasti od vzorkovaných oblastí.
 
-## Stav k 29. 12. 2026
+## Historický stav prototypů před implementací služby
 
 Pracovní matematické poznámky a předběžné experimenty jsou zaznamenány; ještě nebyl nalezen nový netriviální případ. Nový e-free Python prototyp reprodukoval všech 21 dřívějších prvočíselných kandidátů, které byly přesně vyřazeny; testy signed floor-sum, reverse interval DP a malé úplné oracle prošly. Produkční C# implementace ani globální 4D enumerátor dosud nevznikly. Absence nálezu v omezeném experimentu není důkazem neexistence.

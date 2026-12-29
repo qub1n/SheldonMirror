@@ -1,0 +1,67 @@
+# SheldonMirror ve Windows
+
+## Ovládání
+
+Po přihlášení vyhledejte v oznamovací oblasti ikonu „i“ s popiskem SheldonMirror. Může být schovaná pod šipkou. Klikněte pravým tlačítkem.
+
+- **Zapnout i po restartu** spustí službu a nastaví automatický start Windows.
+- **Vypnout do dalšího zapnutí** zastaví výpočet a přepne službu na ruční start. Přerušení tak přežije restart.
+- **Otevřít log** ukáže začátky a konce běhů, přibližně minutové statistiky, nálezy a chyby.
+- **Ukončit pouze ikonu** ponechá službu běžet. Ikonu obnoví přihlášení nebo spuštění `C:\Program Files\SheldonMirror\SheldonTray.exe`.
+
+Změna režimu služby vyžaduje potvrzení správce. Samotné Stop-Service ponechá stávající typ spuštění. Služba běží pod LocalService s prioritou Idle, standardně s jedním pracovním vláknem. Volné jádro může využít naplno. Na baterii se sama nevypne.
+
+Windows odděluje služby od plochy. Služba zapíše nález do databáze, logu a souboru found-*.txt. Ikona kontroluje tyto soubory po 10 sekundách i po novém přihlášení a odešle oznámení jednou na uživatelský profil. Doručení závisí na nastavení oznámení Windows. Kontrolní 73/37 je výslovně odlišené od nového objevu. Všichni místní uživatelé mohou číst data služby.
+
+## Instalace a testy
+
+Vyžaduje Windows x64, SDK .NET 10 a Windows Desktop Runtime 10. Příkazy spouštějte z kořene repozitáře. Instalační skript publikuje obě aplikace, ověřuje SHA-256 archivu primecount 9.1 a pro registraci služby vyvolá UAC. Knihovny i licence primecount zůstanou vedle EXE.
+
+```powershell
+dotnet build -c Release
+dotnet run -c Release --project tests/Tests
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -BuildOnly
+Copy-Item build\install\SheldonMirror\primecount.exe tests\Tests\bin\Release\net10.0
+dotnet run -c Release --project tests/Tests -- --primecount
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -Start -Threads 1
+```
+
+Bez -Start je nová instalace ruční. Opakováním instalace lze aktualizovat program i změnit počet vláken. Parametr -Remove odebere registraci služby a ikony, zachová programové soubory i data. Pro samostatný výpočet mimo instalaci umístěte primecount vedle spustitelného souboru. Vlastní CLI databázi založte v samostatné složce, protože log a notifikace se vztahují ke složce.
+
+## Stav a export
+
+Dvojklik na [Stav.cmd](../windows/Stav.cmd) exportuje výsledky do `%LOCALAPPDATA%\SheldonMirror\results`. Totéž v PowerShellu lze provést za běhu.
+
+```powershell
+$exe = "$env:ProgramFiles\SheldonMirror\SheldonMirror.exe"
+$db = "$env:ProgramData\SheldonMirror\search.db"
+& $exe status --db $db
+& $exe export --db $db --out results
+& $exe verify --base 10 --p 73 --q 37
+& $exe oracle --max 5000
+& $exe benchmark --max 1000000 --threads 1
+& $exe plan --max 1000000 --db build\demo\search.db
+& $exe search --db build\demo\search.db --time-limit 00:00:02
+& $exe resume --db build\demo\search.db --threads 2
+```
+
+- **coverage.json** obsahuje kořenové oblasti a přesný zásobník zbývajících intervalů. Meze jsou včetně. From a To omezují maximum p,q. Osy jsou základ, číslice p zleva a u K=2 také d. K=0 je zvláštní úloha p<17. Obě orientace jsou vždy zahrnuty. Velká čísla v JSON jsou řetězce.
+- **solutions.csv** obsahuje kontrolní a potvrzené nálezy. **analytic-candidates.csv** eviduje přeživší dvojice prvočísel, které šly k přesnému ověření. Prázdné π(q) znamená, že k výpočtu nedošlo. **unresolved.csv** vypisuje otevřená ověření. Ta se zkusí znovu při dalším startu.
+- **run-metadata.json** uvádí verzi algoritmu, limit, prostředí exportu a časy. Údaje o spuštěných vláknech jsou v search.log. Případné chyby startu jsou v search.db.log.
+
+SQLite WAL s FULL synchronous ukládá nejpozději po dokončení kroku přesahujícího dvousekundový interval, při nálezu, zastavení a na konci kořene. Jeden krok může zahrnovat pomalé ověření π. V jedné transakci se mění kandidáti, stav, čítače i zásobník s kontrolním součtem. Pád může způsobit zopakování neuložené práce. Zálohujte celou složku ProgramData\SheldonMirror při zastavené službě.
+
+**completed** označuje vyčerpanou kořenovou úlohu bez otevřených ověření. U rozpracovaných kořenů zbývají oblasti v poli remaining a případné otevřené kandidáty. Dokončenou část představuje rozdíl kořene a těchto mezer. Počty kořenů nevypovídají o podílu času do konce. Chyby a nedokončené úlohy se obnovují při startu. Změna verze algoritmu nebo limitu vyžaduje samostatnou databázi.
+
+## Použitá matematika a omezení
+
+CLI a služba sdílejí jednu assembly, aby používaly totožné výpočty a checkpointy. Samostatný proces Tray zajišťuje interakci s uživatelem. Výpočet postupuje od nižších pásem. Viz [teorie](exhaustive-search-theory.md).
+
+- Síto do 10⁷, nad ním Bütheho obal. Fixní škála 2¹²⁸, log po normalizaci do [1,2] přes 48 členů 2 atanh(z), z≤1/3. Zbytek je nejvýše 2·3⁻⁹⁷/(97·(1−1/9)), méně než jednotka škály. Pro li se používá 0<γ<1 a dvojnásobek dalšího členu jako horní mez zbytku, jakmile poměr klesne pod 1/2. Uložené intervaly využívají monotónnost 1/log a horní mez chyby na celém segmentu. Na dvojici prvočísel se meze počítají znovu přímo.
+- K=2 používá přesné dělení celočíselných boxů, lineární nerovnosti pro ac a ac−bd s chybou součinu poloměrů a pro pevné a,d pás odvozený z mezí π(q) dělených základem. Signed floor-sum přeskočí prázdné intervaly. Žádný cyklus přes e.
+- Delší zápisy používají intervaly, rekurzivní počítání reverzí (úplné prostřední bloky se sečtou podle zbytku), kongruence součinu a uspořádané faktorizace. Příliš mnoho možností vede k dalšímu dělení. Pro poslední číslici v dosahu síta se používá přesná bisekce.
+- Prvočíselnost ověřuje deterministický Miller–Rabin se sedmi svědky pro uint64 a násobením UInt128. Přesná π nad sítem počítá Gourdon, nový nález vyžaduje druhé ověření Deleglise–Rivat a kontrolu číslic. Bez backendu zůstává otevřený.
+
+**Výzkumná verze.** Zbývá optimalizovaný 4D mřížkový enumerátor s gradientovými pásy, reprodukce celých dvou historických kampaní, širší měření výkonu a nezávislý audit kontrakcí. Ukládají se souhrnné důvody a aktivní zásobník, ne jednotlivé důkazy všech minulých řezů. Použitá větev dělení boxů může být pro 10¹⁸ příliš pomalá. Stav completed není nezávislý matematický certifikát.
+
+Na testovacím stroji trval běh do milionu na jednom vlákně asi 3,8 s, s vrcholem pracovní paměti okolo 102 MB. Po násilném ukončení a obnovení se shodovalo 1 640 529 kroků a jediné kontrolní řešení. Testy porovnávají malé rozsahy do 5 000 s nezávislým orákulem a izolovaná okolí 21 historických kandidátů včetně přesných π(p) při --primecount. Tato měření nedávají odhad času pro 10¹⁸.
