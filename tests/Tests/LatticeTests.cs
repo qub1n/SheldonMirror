@@ -79,7 +79,7 @@ static class LatticeTests
         foreach (bool use in new[] { false, true })
         {
             var hits = new List<Candidate>();
-            var solver = new Search(hits.Add, use);
+            var solver = new Search(hits.Add, use, rankDigits: false);
             var timer = Stopwatch.StartNew();
             var stack = roots.Select(x => x with { Axes = x.Axes.ToArray() }).ToList();
             while (stack.Count > 0)

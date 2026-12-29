@@ -45,7 +45,9 @@ Pro aktualizaci samotné ikony bez zastavení služby použijte `powershell.exe 
 
 Instalační účet může přímo měnit soubor threads.txt v datovém adresáři. Služba načítá nastavení po 750 ms. Při změně uloží rozpracované úlohy a znovu rozdělí práci. V logu se objeví stop a start výpočtu. Proces služby zůstává spuštěný. Při vypnuté službě se nastavení uplatní při příštím spuštění.
 
-Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda triangular-4d-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
+Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda rank-density-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
+
+Pouze výpočetní část existující služby při nezměněných závislostech aktualizuje příkaz `powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\UpdateEngine.ps1`. Zálohuje také starou výpočetní knihovnu a nechá beze změny aplikaci v oznamovací oblasti, nastavení vláken a způsob spouštění služby.
 
 ## Stav a export
 
@@ -78,6 +80,7 @@ CLI a služba sdílejí jednu assembly, aby používaly totožné výpočty a ch
 
 - Síto do 10⁷, nad ním Bütheho obal. Fixní škála 2¹²⁸, log po normalizaci do [1,2] přes 48 členů 2 atanh(z), z≤1/3. Zbytek je nejvýše 2·3⁻⁹⁷/(97·(1−1/9)), méně než jednotka škály. Pro li se používá 0<γ<1 a dvojnásobek dalšího členu jako horní mez zbytku, jakmile poměr klesne pod 1/2. Uložené intervaly využívají monotónnost 1/log a horní mez chyby na celém segmentu. Na dvojici prvočísel se meze počítají znovu přímo.
 - K=2 používá přesné dělení celočíselných boxů, [4D mřížku](lattice4.md) a pro pevné a,d pás odvozený z mezí π(q) dělených základem. Signed floor-sum přeskočí prázdné intervaly. Žádný cyklus přes e.
+- [Meze hustoty prvočísel](rank-digits.md) zužují u K=2 číslice a základ, u delších zápisů každou neznámou číslici. Zaokrouhlené logaritmické předpovědi se ve výpočtu nepoužívají.
 - Delší zápisy používají intervaly, rekurzivní počítání reverzí (úplné prostřední bloky se sečtou podle zbytku), kongruence součinu a uspořádané faktorizace. Příliš mnoho možností vede k dalšímu dělení. Pro poslední číslici v dosahu síta se používá přesná bisekce.
 - Prvočíselnost ověřuje deterministický Miller–Rabin se sedmi svědky pro uint64 a násobením UInt128. Přesná π nad sítem počítá Gourdon, nový nález vyžaduje druhé ověření Deleglise–Rivat a kontrolu číslic. Bez backendu zůstává otevřený.
 

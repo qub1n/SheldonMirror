@@ -1,5 +1,7 @@
 # Zrcadlové dvojice do 100 milionů
 
+**Následné ověření.** Za hranicí tohoto vzorku se našly [protipříklady k zaokrouhlování](rank-digits.md). Služba používá dokázané intervalové meze. [Rozšířený průzkum základů](base-patterns.md) zahrnuje 111 dvojciferných zrcadel.
+
 **Všech 67 dvojciferných případů v tomto výpočtu má stejnou numerickou vlastnost.** Ze tří číslic lze čtvrtou předpovědět bez znalosti základu. Jde o pozorování ve vzorku. Algoritmus služby podle něj nic nevylučuje.
 
 ## Co jsme počítali

@@ -1,0 +1,95 @@
+# Od předpovědi číslic k bezpečnému zúžení hledání
+
+Původní [logaritmický odhad](mirror-patterns.md) je pro obecná dvojciferná zrcadla vyvrácený. Pro přísný cíl se součinem z toho neplyne ani protipříklad, ani důkaz. [Produkční filtr](../src/SheldonMirror/RankDigits.cs) používá přesné identity a intervaly. Obě orientace p,q zůstávají přípustné.
+
+## Protipříklad a kontrola zaokrouhlení
+
+V základu 30 378 vezměme
+
+| Hodnota | Desítkově | Číslice |
+|---|---:|---|
+| p | 47 443 093 | [1561, 23035] |
+| q | 699 758 791 | [23035, 1561] |
+| n = π(p) | 2 856 725 | [94, 1193] |
+| m = π(q) | 36 241 048 | [1193, 94] |
+
+[Průzkum větších zrcadel](../experiments/RankPrediction/Program.cs) počítá prvočísla segmentovaným sítem. Oba ranky i pokles o jednu při zmenšení argumentu o jedna ověřil primecount algoritmy Gourdon a Deleglise–Rivat. Součin 35 957 635 neodpovídá ani jednomu pořadí.
+
+Položme $z=(c-a)/(c+a)$, $S=2\sum_{j=0}^{31}z^{2j+1}/(2j+1)$. Z geometrické majoranty zbytku řady pro artanh plyne
+
+$$S < \log(c/a) < S+\frac{2z^{65}}{65(1-z^2)}.$$
+
+Dosazení těchto racionálních mezí dává $1193.6425 < c/(a/d+\log(c/a)) < 1193.6437$. [Test](../tests/Tests/RankDigitTests.cs) bez plovoucí čárky ověřuje hranice zaokrouhlení 1193,5 a 1194,5. Výsledkem zaokrouhlení je 1194, ale správně je 1193. Nový intervalový filtr pro dané p,q,c ponechá samotné 1193.
+
+## Jak odvodit ostatní číslice
+
+Pro empirické srovnání v této části řadíme p < q. Z aproximace $c/e-a/d\approx\log(c/a)$ dostaneme
+
+$$d\approx\frac{a}{c/e-\log(c/a)},\qquad e\approx\frac{c}{a/d+\log(c/a)}.$$
+
+Pro a a c řešíme $f_d(a)\approx f_e(c)$ s $f_r(x)=x/r-\log x$. Na větvi $x>r$ je derivace $1/r-1/x>0$, takže při existenci kořene stačí bisekce. Přesnost zaokrouhlení viz [skript](../experiments/RankPrediction/inverse.py).
+
+| Chybějící číslice | Zásahy v původních 67 | Zásahy v rozšířených 111 |
+|---|---:|---:|
+| a | 51 | 60 |
+| c | 30 | 37 |
+| d | 67 | 111 |
+| e | 67 | 109 |
+
+Jde o predikce ze tří ostatních číslic. V rozšířeném vzorku selhalo e v základech 17 366 a 23 479. Protipříklad v základu 30 378 má q nad limitem 400 milionů, takže v tabulce není. Ani bezchybný výsledek d v konečném vzorku neopravňuje k vyřazování.
+
+### Přesný vztah pro čtyři číslice
+
+Nyní připouštíme obě orientace. Pišme $p=ab+c$, $q=cb+a$, $n=db+e$, $m=eb+d$, $u=\pi(p)/p$, $v=\pi(q)/q$. Řešením soustavy pro d a e dostáváme
+
+$$d=\frac{bn-m}{b^2-1}=au+\frac{q}{b^2-1}(u-v),$$
+$$e=\frac{bm-n}{b^2-1}=cv+\frac{p}{b^2-1}(v-u).$$
+
+Obě váhy u rozdílů jsou v [0,1], protože obě prvočísla mají dvě číslice. Je-li $u\in[L,H]$ a $v\in[J,K]$, potom vždy
+
+$$aL+\min(0,L-K)\le d\le aH+\max(0,H-J).$$
+
+Stejné meze pro e vzniknou záměnou a s c a u s v. Pro interval a použijeme vlevo minimum a vpravo maximum. Průnik s celými čísly dává všechny možné číslice pořadí. Nerovnosti zároveň řešíme pro a,c. Například $a\ge(d_{\min}-\max(0,H-J))/H$. Při nulové dolní mezi se horní odhad dělením nepoužije. Pokud po průniku zůstane jediná číslice, je pro daný box vynucená. Prázdný průnik vylučuje celý box.
+
+Pro přísný cíl $ac=db+e$ lze při znalosti b a tří ze čtyř číslic dopočítat zbývající pouhou lineární rovnicí. Pokud neznáme b, pro d > 0 platí $b=(ac-e)/d$. Další přesné omezení vyplývá z $ac=u(ab+c)$,
+
+$$\frac cb=\frac{u}{1-u/a}.$$
+
+Pravá strana roste s u a klesá s a. Jmenovatel je kladný pro a ≥ 2. Tak získáme meze c z b i opačně. Filtr Pair používá první dvě identity a Product poslední. Pak pokračuje dosavadní [4D výčet](lattice4.md) nebo další dělení.
+
+### Libovolná pozice v delším zápisu
+
+Vyberme číslici x s vahou $w=b^j$. Při ostatních číslicích pevných je $p=P_0+wx$ a součin $Ax$. Z nutné podmínky $Ax=\pi(p)=up$ plyne
+
+$$x=\frac{uP_0}{A-uw}.$$
+
+V řešení je jmenovatel kladný, neboť $(A-uw)x=uP_0>0$. Pro neznámé okolní číslice používáme monotónnost. Poměr $Ax/(P_0+wx)$ má derivaci podle x rovnou $AP_0/(P_0+wx)^2>0$. To platí pro každou číslici. Poměr klesá s rostoucí bází, protože součin se nemění a p roste.
+
+Proto pro každé zkoušené x stačí poměr ve dvou rozích. Minimum je při ostatních číslicích minimálních a základu maximálním, maximum při opačné volbě. I při dočasně neplatných číslicích v rohu platí stejná algebra pro kladné hodnoty. Minimum musí být ≤ H a maximum ≥ L. Po vynásobení kladnými jmenovateli jsou obě podmínky lineární v x. Metoda Digits je řeší od krajů intervalu celočíselným dělením. Dělí jen při kladném sklonu příslušného lineárního výrazu a skutečné potřebě ořezu. Žádné rozhodnutí nezávisí na odhadu logaritmu v double.
+
+## Důkaz mezí hustoty
+
+Nelze předpokládat, že samotná $\pi(x)/x$ klesá. Do $10^7$ používáme přesné síto, minima a maxima po 256 hodnotách a sjednocení pokrývajících bloků. Nad touto hranicí používáme [Bütheho větu 2, (1.9) a (1.10)](https://arxiv.org/pdf/1511.02032) a funkci E z [teorie §2](exhaustive-search-theory.md).
+
+Pro $x\ge10^7$ klesají obě funkce $\mathrm{li}(x)/x$ i $(\mathrm{li}(x)-E(x))/x$. Skutečně, pro $F(x)=\mathrm{li}(x)-x/\log x$ platí $F'(x)=1/\log^2 x$ a $F(2)>-3$. Proto
+
+$$F(x)> -3 + \frac{x-2}{\log^2 x} > 2.3\frac{\sqrt{x}}{\log x} > E(x).$$
+
+Pro druhou nerovnost stačí $\sqrt{x}/\log x>180$ (od $10^7$ roste a $\log(10^7)<17$). Pro poslední použijeme $\log x>16$. Navíc $E'(x)>0$, protože každý člen $\sqrt{x}/\log^j x$ pro j = 1,2,3 v této oblasti roste. Derivace po vynásobení $x^2$ jsou tedy $-F$ a $-F+E-xE'$, obě záporné.
+
+Pro interval [l,h] se proto použije dolní obal v h a horní v l. Implementace Bounds.Rank má celočíselné meze. Na levém kraji segmentu zaokrouhluje dolní výraz nahoru a horní dolů. Přičtený přírůstek li je zdola zaokrouhlen dolů a shora nahoru, chyba E je omezena na celém segmentu pomocí největší odmocniny a nejmenšího logaritmu. Odečtení jedničky dole a přičtení jedničky nahoře tedy pokryje i zaokrouhlení původních obalů. Pro interval přes hranici síta se obě části sjednotí.
+
+Používá se měřítko $2^{32}$ a zaokrouhlení ven. Obecné součiny v Int128 mají rezervu, protože plán vynucuje $b_{\max}^k<42\cdot10^{18}$ a všechny číslice jsou menší než maximální základ. I součin této meze se škálou je pod $2^{98}$. Dvojciferné a,c,d,e nepřesáhnou $10^9$. Přetečení je v projektu kontrolované a výjimka nevede k označení úlohy za hotovou.
+
+## Měření
+
+Dva samostatně spuštěné procesy Release na stejném počítači, po jednom vlákně, bez checkpointů, K=2 do 100 milionů včetně, na pozadí běžela služba.
+
+| Metoda | Čas | Boxy | Po analytických filtrech | Obě prvočísla |
+|---|---:|---:|---:|---:|
+| Původní 4D | 35,451 s | 8 253 912 | 76 | 1 |
+| Hustota + 4D | 2,157 s | 152 976 | 76 | 1 |
+
+Samostatný test obou větví ve stejném procesu porovnal i množiny výsledků. Zahřátá cache má velký vliv, proto je pro poměr časů použito měření s novými procesy. Do milionu u K=3 ubylo boxů z 793 058 na 419 762, u K=4 z 387 398 na 269 860. U některých vyšších délek stála dodatečná aritmetika více času než ušetřené dělení. Tato čísla nelze extrapolovat na celý plán.
+
+Přepínače testovacího programu jsou `--rank-original`, `--rank-cold`, `--rank-benchmark`, `--rank-general` a `--primecount`. Změna metody na `rank-density-1` zachovává formát plánu `box-1` a jeho zásobníky.

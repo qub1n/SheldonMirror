@@ -37,6 +37,8 @@ Referenční řešení je $(73,37,21,12)$ při $b=10$. Cílem je **další** ře
 
 | Dokument | Obsah |
 |---|---|
+| [Přesné meze číslic](docs/rank-digits.md) | Protipříklad k zaokrouhlení, důkaz intervalových filtrů pro každou pozici a měření výkonu |
+| [Vliv základu](docs/base-patterns.md) | 111 dvojciferných zrcadel do 400 milionů, četnosti podle velikosti a zbytků základu |
 | [Vzory v 80 zrcadlových dvojicích](docs/mirror-patterns.md) | Nezávislý výpočet do 100 milionů, předpověď číslice pořadí a kontrolní skupina |
 | [Matematická teorie](docs/theory.md) | Nutné podmínky, prvočíselné meze, kongruence, bloková faktorizace a dosavadní výpočty |
 | [Pravděpodobnostní a numerický model](docs/probabilistic-model.md) | Model součinu číslic, Monte Carlo, Riemannova R-funkce, nuly zeta funkce, řízení priorit |

@@ -3,6 +3,30 @@ using Z = System.Numerics.BigInteger;
 using System.Text.Json;
 
 void Assert(bool ok, string s = "failed") { if (!ok) throw new Exception(s); }
+if (args.Contains("--rank-original"))
+{
+    RankDigitTests.Benchmark(100000000, 2, false);
+    return;
+}
+if (args.Contains("--rank-cold"))
+{
+    RankDigitTests.Benchmark(100000000, 2, true);
+    RankDigitTests.Benchmark(1000000000, 2, true);
+    return;
+}
+if (args.Contains("--rank-general"))
+{
+    for (int k = 3; k <= 10; k++) RankDigitTests.Benchmark(1000000, k);
+    return;
+}
+if (args.Contains("--rank-benchmark"))
+{
+    RankDigitTests.Benchmark(1000000);
+    RankDigitTests.Benchmark(10000000);
+    RankDigitTests.Benchmark(100000000);
+    return;
+}
+RankDigitTests.Run();
 var rnd = new Random(7037);
 for (int test = 0; test < 10000; test++)
 {
@@ -126,6 +150,9 @@ using (var ledger = new Ledger(file))
 if (args.Contains("--primecount"))
 {
     var verifier = new Verifier(default);
+    foreach (bool second in new[] { false, true })
+        foreach (var (prime, rank) in new[] { (47443093, 2856725), (699758791, 36241048) })
+            Assert(verifier.Count(prime, second) == rank && verifier.Count(prime - 1, second) == rank - 1);
     Assert(verifier.Count(1000000000, true) == 50847534 && verifier.Count(1000000000000) == 37607912018);
 }
 LatticeTests.Run();

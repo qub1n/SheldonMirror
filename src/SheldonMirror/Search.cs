@@ -7,7 +7,7 @@ public readonly record struct Range64(long L, long H)
 public record Box(long From, long To, Range64[] Axes, int K = 0);
 public record Candidate(long B, long P, long Q, long N, long M);
 
-public class Search(Action<Candidate> submit, bool lattice = true)
+public class Search(Action<Candidate> submit, bool lattice = true, bool rankDigits = true)
 {
     public Dictionary<string, long> Stats = new();
     public void Mark(string reason) => Stats[reason] = Stats.GetValueOrDefault(reason) + 1;
@@ -91,6 +91,14 @@ public class Search(Action<Candidate> submit, bool lattice = true)
         {
             if (!Trim(3, l / basis.H, Z.Min(h / basis.L, x[1].H - 1))) { Mark("rank digit"); return; }
             Z emin = Z.Max(1, j / basis.H), emax = Z.Min(t / basis.L, x[2].H - 1);
+            if (rankDigits && emin <= emax)
+            {
+                var e = new Range64((long)emin, (long)emax);
+                var rp = RankDigits.Density((long)p, (long)P);
+                var rq = RankDigits.Density((long)q, (long)Q);
+                if (!RankDigits.Contract(x, ref e, rp, rq)) { Mark("rank density"); return; }
+                (emin, emax) = (e.L, e.H);
+            }
             if (emin > emax || !Polytope.Contract(x, l, h, emin, emax)) { Mark("polytope"); return; }
             var (b, a, c, d) = (x[0], x[1], x[2], x[3]);
             if (a.Width == 0 && d.Width == 0)
@@ -112,6 +120,10 @@ public class Search(Action<Candidate> submit, bool lattice = true)
                 LatticeLeaf(box, (long)p, (long)P, (long)q, (long)Q, (long)emin, (long)emax))
                 return;
         }
+        else if (rankDigits && !RankDigits.Digits(x, RankDigits.Density((long)p, (long)P)))
+        {
+            Mark("digit density"); return;
+        }
         else if (basis.Width == 0)
         {
             if (Blocks(box, k, l, h, j, t)) return;
@@ -122,8 +134,11 @@ public class Search(Action<Candidate> submit, bool lattice = true)
         var r = x[axis];
         if (r.Width == 0)
         {
-
-            Evaluate(box, basis.L, x.Skip(1).Take(k).Select(v => v.L));
+            // Both the density and polytope passes can move the lower base.
+            long b = x[0].L;
+            if (k == 2 && (x[1].L >= b || x[2].L >= b || x[1].L * x[2].L / b != x[3].L))
+                return;
+            Evaluate(box, b, x.Skip(1).Take(k).Select(v => v.L));
             return;
         }
         var right = (Range64[])x.Clone();
