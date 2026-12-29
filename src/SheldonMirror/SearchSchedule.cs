@@ -1,9 +1,27 @@
-// A single set of unclaimed roots, shared by both policies under Ledger's lock.
-// Removing the root on claim also prevents duplicate work across the two groups.
+// A single set of unclaimed partitions, shared by both policies under Ledger's lock.
+// Removing the partition on claim also prevents duplicate work across the two groups.
 internal sealed class SearchSchedule
 {
     internal const long PriorityLimit = 100_000_000_000;
-    internal sealed record Job(string Id, long To, ScoredWork Work, Dictionary<string, long> Stats);
+    // Only the ledger lock may inspect or change shared root state.
+    // Saved holds immutable JSON, never arrays a solver could be mutating.
+    internal sealed class Root(string id, long to, int capacity, Dictionary<string, long> stats)
+    {
+        internal readonly string Id = id;
+        internal readonly long To = to;
+        internal readonly int Capacity = capacity;
+        internal readonly Dictionary<string, long> Stats = stats;
+        internal readonly Dictionary<int, string> Saved = [];
+        internal int Active, Serial;
+        internal bool Failed;
+
+        internal string Combined(int slot, string replacement)
+        {
+            var others = Saved.Where(kv => kv.Key != slot).Select(kv => kv.Value);
+            return "[" + string.Join(",", others.Append(replacement).Where(s => s != "[]").Select(s => s[1..^1])) + "]";
+        }
+    }
+    internal sealed record Job(Root Root, int Slot, ScoredWork Work);
     readonly List<Job> waiting = [];
 
     internal static (int Small, int Score, int Mirrors) Split(int threads)
@@ -20,9 +38,9 @@ internal sealed class SearchSchedule
     {
         if (waiting.Count == 0) return null;
         // For a tie, keep the first job (FIFO after each time slice).
-        (int Tier, long Upper, double Score) Key(Job job) =>
-            (smallest && job.To > PriorityLimit ? 1 : 0,
-             smallest ? job.To : 0, -job.Work.Next.Score);
+        (int Tier, int Busy, long Upper, double Score) Key(Job job) =>
+            (smallest && job.Root.To > PriorityLimit ? 1 : 0,
+             smallest ? job.Root.Active : 0, smallest ? job.Root.To : 0, -job.Work.Next.Score);
         int best = 0;
         var key = Key(waiting[0]);
         for (int i = 1; i < waiting.Count; i++)

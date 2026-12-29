@@ -1,8 +1,8 @@
 // The durable representation remains a list of ordinary, disjoint boxes.
-// A root is owned by one worker for one checkpoint interval.
+// A partition is owned by one worker for one checkpoint interval.
 public sealed class ScoredWork
 {
-    const int Capacity = 256;
+    readonly int capacity;
     readonly PriorityQueue<(Box Box, BasePriority Best), double> waiting = new();
     readonly List<Box> active = [];
     BasePriority current;
@@ -10,11 +10,12 @@ public sealed class ScoredWork
     public BasePriority Next => active.Count > 0 ? current : waiting.Peek().Best;
     public IEnumerable<Box> Snapshot() => waiting.UnorderedItems.Select(x => x.Element.Box).Concat(active);
 
-    public ScoredWork(IEnumerable<Box> boxes)
+    public ScoredWork(IEnumerable<Box> boxes, int capacity = 256)
     {
+        this.capacity = Math.Max(2, capacity);
         foreach (var box in boxes)
         {
-            if (waiting.Count < Capacity) Add(box);
+            if (waiting.Count < this.capacity) Add(box);
             else active.Add(box);
         }
         if (active.Count > 0) current = Priority(active[^1]);
@@ -49,7 +50,7 @@ public sealed class ScoredWork
                 // Keep the larger side in competition at the frontier limit.
                 // Drain only the shorter side locally after the winner.
                 long left = best.Base - r.L, right = r.H - best.Base;
-                bool full = waiting.Count + 2 > Capacity && left > 0 && right > 0;
+                bool full = waiting.Count + 2 > capacity && left > 0 && right > 0;
                 if (left > 0)
                 {
                     var side = Slice(box, r.L, best.Base - 1);

@@ -29,18 +29,18 @@ public static class ScoreTests
         }
         var queue = new SearchSchedule();
         SearchSchedule.Job Job(string id, long upper, long b) =>
-            new(id, upper, new ScoredWork([new Box(17, upper, [new(b, b)], 2)]), new());
+            new(new(id, upper, 1, new()), 0, new ScoredWork([new Box(17, upper, [new(b, b)], 2)]));
         var high = Job("high", Numbers.Max, 29);
         var low = Job("low", 9999999999, 6);
         var edge = Job("edge", SearchSchedule.PriorityLimit, 7);
         queue.Add(high);
         queue.Add(edge);
         queue.Add(low);
-        queue.Add(low with { Id = "other" });
+        queue.Add(Job("other", 9999999999, 6));
         Check(queue.Claim(true) == low);
         queue.Add(low);
         Check(queue.Claim(false) == high);
-        Check(queue.Claim(true)?.Id == "other");
+        Check(queue.Claim(true)?.Root.Id == "other");
         Check(queue.Claim(true) == low);
         Check(queue.Claim(true) == edge);
         Check(queue.Claim(false) == null);
@@ -48,8 +48,58 @@ public static class ScoreTests
         Check(queue.Claim(true) == high);
     }
 
+    static void Partitions()
+    {
+        var rnd = new Random(601);
+        for (int i = 0; i < 200; i++)
+        {
+            var boxes = new List<Box> { new(17, 100000, [new(10, 10 + rnd.Next(4)), new(2, 2 + rnd.Next(7)),
+                new(2, 2 + rnd.Next(7)), new(1, 1 + rnd.Next(4))], 2) };
+            static IEnumerable<(long, long, long, long)> Points(Box box)
+            {
+                var x = box.Axes;
+                for (long b = x[0].L; b <= x[0].H; b++)
+                    for (long a = x[1].L; a <= x[1].H; a++)
+                        for (long c = x[2].L; c <= x[2].H; c++)
+                            for (long d = x[3].L; d <= x[3].H; d++)
+                                yield return (b, a, c, d);
+            }
+            var expected = boxes.SelectMany(Points).ToHashSet();
+            foreach (int count in new[] { 12, 3, 17, 1 })
+            {
+                var groups = WorkPartition.Divide(boxes, count);
+                Check(groups.All(g => g.Count != 0));
+                boxes = groups.SelectMany(g => g).ToList();
+                var actual = boxes.SelectMany(Points).ToList();
+                Check(actual.Count == expected.Count && expected.SetEquals(actual));
+            }
+        }
+
+        // Two workers publish in reverse order. A sibling still in progress
+        // must stay in the durable stack even when the first one finishes.
+        var root = new SearchSchedule.Root("test", 100, 2, new());
+        root.Saved[0] = "[1,2]";
+        root.Saved[1] = "[3,4]";
+        Check(root.Combined(1, "[]") == "[1,2]");
+        root.Saved.Remove(1);
+        Check(root.Combined(0, "[2]") == "[2]");
+        Check(root.Combined(0, "[]") == "[]");
+
+        var queue = new SearchSchedule();
+        var other = new SearchSchedule.Root("second", 1000, 2, new());
+        var work = new ScoredWork([new Box(17, 100, [new(5, 5)], 2)]);
+        queue.Add(new(root, 0, work));
+        queue.Add(new(root, 1, work));
+        queue.Add(new(other, 0, work));
+        Check(queue.Claim(true)?.Root == root);
+        root.Active++;
+        Check(queue.Claim(true)?.Root == other);
+        Check(queue.Claim(true)?.Root == root);
+    }
+
     public static void Run()
     {
+        Partitions();
         Schedule();
         for (int b = 2; b < 5000; b++)
             Check(Math.Abs(BasePriority.Value(b) - Direct(b)) < 1e-12);

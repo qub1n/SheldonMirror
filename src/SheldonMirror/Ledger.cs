@@ -7,7 +7,7 @@ using System.Text;
 public sealed class Ledger : IDisposable
 {
     const string Version = "box-1";
-    const string Engine = "small-first-residue-1";
+    const string Engine = "parallel-parts-1";
     readonly SqliteConnection db;
     readonly string folder;
     readonly Lock gate = new();
@@ -223,12 +223,25 @@ public sealed class Ledger : IDisposable
             var queue = new SearchSchedule();
             var split = SearchSchedule.Split(threads);
             Log($"schedule small={split.Small} score={split.Score} mirrors={split.Mirrors} limit={SearchSchedule.PriorityLimit}");
-            foreach (var row in Rows("SELECT id,stack,checksum,stats FROM roots WHERE state IN ('pending','error') ORDER BY rowid"))
+            int active = 0;
+            void Register(SearchSchedule.Root root, List<Box> boxes)
+            {
+                int slot = root.Serial++;
+                root.Saved.Add(slot, Json(boxes));
+                queue.Add(new(root, slot, new ScoredWork(boxes, 256 / root.Capacity)));
+            }
+
+            var pending = Rows("SELECT id,stack,checksum,stats FROM roots WHERE state IN ('pending','error') ORDER BY rowid");
+            foreach (var row in pending)
             {
                 token.ThrowIfCancellationRequested();
                 if (Hash(row[1]) != row[2]) throw new IOException("Checkpoint checksum mismatch");
                 var boxes = Parse<List<Box>>(row[1]);
-                queue.Add(new(row[0], boxes[0].To, new ScoredWork(boxes), Parse<Dictionary<string, long>>(row[3])));
+                long upper = boxes[0].To;
+                int capacity = upper <= SearchSchedule.PriorityLimit || pending.Count < threads
+                    ? Math.Max(1, split.Small + split.Mirrors) : 1;
+                var root = new SearchSchedule.Root(row[0], upper, capacity, Parse<Dictionary<string, long>>(row[3]));
+                foreach (var part in WorkPartition.Divide(boxes, capacity)) Register(root, part);
             }
             if (sweep == null) BeginSweep();
             void Worker(int worker)
@@ -249,23 +262,30 @@ public sealed class Ledger : IDisposable
                     lock (gate)
                     {
                         job = queue.Claim(smallest);
-                        if (job == null)
+                        if (job != null)
                         {
-                            if (scanning) continue;
-                            return;
+                            active++;
+                            if (job.Root.Active++ == 0)
+                                Exec("UPDATE roots SET state='running' WHERE id=@0", job.Root.Id);
                         }
-                        Exec("UPDATE roots SET state='running' WHERE id=@0", job.Id);
+                        else if (active == 0 && !scanning) return;
                     }
-                    var (id, upper, work, stats) = job;
+                    if (job == null)
+                    {
+                        if (!scanning) token.WaitHandle.WaitOne(50);
+                        continue;
+                    }
+                    var (root, slot, work) = job;
+                    string id = root.Id;
                     try
                     {
                         if (firstClaim)
                         {
-                            Log($"worker={worker} policy={(smallest ? "small" : "score")} root={id[..10]} to={upper} base={work.Next.Base}");
+                            Log($"worker={worker} policy={(smallest ? "small" : "score")} root={id[..10]} part={slot} to={root.To} base={work.Next.Base}");
                             firstClaim = false;
                         }
                         string slices = smallest ? "small_slices" : "score_slices";
-                        stats[slices] = stats.GetValueOrDefault(slices) + 1;
+                        var stats = new Dictionary<string, long> { [slices] = 1 };
                         var hits = new List<(Candidate, Evidence)>();
                         var verifier = new Verifier(token);
                         var solver = new Search(c => hits.Add((c, verifier.Verify(c)))) { Stats = stats };
@@ -275,17 +295,42 @@ public sealed class Ledger : IDisposable
                             work.Step(solver);
                             if (!work.Empty && timer.ElapsedMilliseconds < 2000 && hits.Count == 0 && !token.IsCancellationRequested) continue;
                             work.Refresh();
-                            string data = Json(work.Snapshot().ToList());
-                            bool yieldRoot = timer.ElapsedMilliseconds >= 2000 || token.IsCancellationRequested;
+                            var remaining = work.Snapshot().ToList();
+                            string snapshot = Json(remaining);
                             lock (gate)
                             {
+                                // Siblings may be changing their own arrays. Only use
+                                // their last committed snapshots, including in-flight parts.
+                                string data = root.Combined(slot, snapshot);
+                                var totals = new Dictionary<string, long>(root.Stats);
+                                stats["prime_calls"] = verifier.Calls;
+                                foreach (var (key, value) in stats)
+                                    totals[key] = totals.GetValueOrDefault(key) + value;
+                                totals["peak_workers"] = Math.Max(totals.GetValueOrDefault("peak_workers"), root.Active);
                                 using var tx = db.BeginTransaction();
                                 foreach (var (candidate, e) in hits) Save(id, candidate, e);
-                                solver.Stats["prime_calls"] = solver.Stats.GetValueOrDefault("prime_calls") + verifier.Calls;
-                                verifier.Calls = 0;
-                                Exec("UPDATE roots SET stack=@1,stats=@2,checksum=@3 WHERE id=@0", id, data, Json(solver.Stats), Hash(data));
-                                Finish(id, work.Empty ? "completed" : yieldRoot ? "pending" : "running");
+                                Exec("UPDATE roots SET stack=@1,stats=@2,checksum=@3 WHERE id=@0", id, data, Json(totals), Hash(data));
+                                Finish(id, root.Failed ? "error" : data == "[]" ? "completed" :
+                                    root.Active > 1 ? "running" : "pending");
                                 tx.Commit();
+                                root.Active--;
+                                active--;
+                                foreach (var (key, value) in totals) root.Stats[key] = value;
+                                root.Saved.Remove(slot);
+                                if (!work.Empty)
+                                {
+                                    if (root.Saved.Count + 1 < root.Capacity && timer.ElapsedMilliseconds >= 2000 &&
+                                        !token.IsCancellationRequested)
+                                    {
+                                        // Replenish the queue only at a committed boundary.
+                                        foreach (var part in WorkPartition.Divide(remaining, 2)) Register(root, part);
+                                    }
+                                    else
+                                    {
+                                        root.Saved.Add(slot, snapshot);
+                                        queue.Add(job);
+                                    }
+                                }
                                 if (hits.Count > 0)
                                 {
                                     Publish();
@@ -295,19 +340,14 @@ public sealed class Ledger : IDisposable
                                 }
                                 if (clock.Elapsed.TotalMinutes >= 1) { Log(Status()); clock.Restart(); }
                             }
-                            if (yieldRoot)
-                            {
-                                if (!work.Empty)
-                                    lock (gate) queue.Add(job);
-                                break;
-                            }
-                            token.ThrowIfCancellationRequested();
+                            // Every commit releases ownership, including a hit.
+                            break;
                         }
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                     catch (Exception e)
                     {
-                        lock (gate) { Finish(id, "error"); Log(e.ToString()); }
+                        lock (gate) { root.Failed = true; Finish(id, "error"); Log(e.ToString()); }
                         throw;
                     }
                 }

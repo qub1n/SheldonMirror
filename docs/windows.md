@@ -45,7 +45,7 @@ Pro aktualizaci samotné ikony bez zastavení služby použijte `powershell.exe 
 
 Instalační účet může přímo měnit soubor threads.txt v datovém adresáři. Služba načítá nastavení po 750 ms. Při změně uloží rozpracované úlohy a znovu rozdělí práci. V logu se objeví stop a start výpočtu. Proces služby zůstává spuštěný. Při vypnuté službě se nastavení uplatní při příštím spuštění.
 
-Pro aktualizaci samotného výpočetního jádra lze spustit [Aktualizovat.cmd](../windows/Aktualizovat.cmd) a potvrdit výzvu správce. Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda small-first-residue-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
+Pro aktualizaci samotného výpočetního jádra lze spustit [Aktualizovat.cmd](../windows/Aktualizovat.cmd) a potvrdit výzvu správce. Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda parallel-parts-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
 
 ### Zrcadla bez součinu
 
@@ -67,13 +67,21 @@ Při nastavení 12 vláken v tray [plánovač](../src/SheldonMirror/SearchSchedu
 
 | Vlákna | Úkol |
 |---:|---|
-| 8 | Nejnižší nedokončené pásmo podle většího z prvočísel, přednost do 100 miliard. Při stejné horní mezi rozhoduje skóre. |
+| 8 | Přednost do 100 miliard. V této skupině se vybírá nejméně obsazená úloha, pak nižší horní mez a vyšší skóre. |
 | 3 | Nejvyšší skóre v celé dostupné frontě až do 10¹⁸. |
 | 1 | Zrcadla bez součinu do miliardy. Po dokončení se připojí k nejmenším pásmům. |
 
-Pásma plánu končí těsně před mocninou deseti. Hodnota 100 miliard sama není prvočíslem. Jakmile je v menších pásmech méně volných úloh než vláken, ostatní postupují do dalších pásem. Obě skupiny hlavního hledání sdílejí jednu frontu. Po dobu zpracování je úloha z fronty odebraná, takže ji nemůže dostat druhé vlákno. Při shodné prioritě má přednost déle čekající úloha. Po změně počtu vláken zůstává pro průchod bez součinu jedno vlákno, jsou-li alespoň dvě. Ze zbývajících vláken se přibližně 3/11 vyhradí pro skóre, zbytek pro menší pásma. Při jediném vlákně dostávají v hlavním plánu přednost menší pásma.
+Pásma plánu končí těsně před mocninou deseti. Hodnota 100 miliard sama není prvočíslem. Obě skupiny hlavního hledání sdílejí jednu frontu částí úloh. Každou část v daném okamžiku vlastní nejvýše jedno vlákno. Pokud už v menších pásmech není volná část, další vlákno si vezme práci z vyšších pásem. Při shodné prioritě má přednost déle čekající úloha. Po změně počtu vláken zůstává pro průchod bez součinu jedno vlákno, jsou-li alespoň dvě. Ze zbývajících vláken se přibližně 3/11 vyhradí pro skóre, zbytek pro menší pásma. Při jediném vlákně dostávají v hlavním plánu přednost menší pásma.
 
 V search.log je po startu zapsáno rozdělení pod označením schedule a první výběr každého hlavního vlákna pod worker. Počet přidělení úlohy jednotlivým skupinám ukazují položky small_slices a score_slices v uložených statistikách. Formát zbývajících oblastí i pozice zrcadel bez součinu zůstávají stejné.
+
+### Souběžné zpracování jedné úlohy
+
+[Rozdělení práce](../src/SheldonMirror/WorkPartition.cs) vychází pouze ze zbývajících boxů uložených v databázi. Úlohy do 100 miliard se dělí až na tolik částí, kolik je vláken pro nižší pásma včetně vlákna po dokončení průchodu bez součinu. Při spuštění s méně zbývajícími úlohami než vlákny se mohou dělit i vyšší pásma. Pokud je málo boxů, nejširší interval [l,h] se rozdělí na [l,m] a [m+1,h], kde m je dolní celá část průměru. Při vyčerpání části může plánovač po uložení rozdělit zbývající práci z jiné části.
+
+Každé vlákno počítá nad vlastními poli číslic. Při zápisu se jeho nový seznam spojí s posledními uloženými seznamy ostatních částí. Jedna transakce uloží celý zbývající prostor, kontrolní součet, přírůstky čítačů a nálezy. Dokončení vyžaduje prázdný společný seznam. Po přerušení se opakuje nejvýše neuložená práce. Změna počtu vláken může změnit rozdělení, ale zachovává identifikátor úlohy i pokrytí.
+
+Tray ukazuje jeden řádek za původní úlohu, společnou rychlost a vzorek zbývající práce. Počet řádků tedy může být nižší než počet vytížených vláken. Čítač peak_workers ve statistikách úlohy ukazuje nejvyšší dosažený souběh. V logu je u prvního výběru každého vlákna položka part. Čísla částí platí jen v rámci jednoho běhu a jedné úlohy. Dvě části mohou mít stejný základ, pokud se liší rozsahy číslic.
 
 ### Přednost základů s vysokým skóre
 
@@ -83,7 +91,7 @@ Služba počítá [skóre základu](base-patterns.md) jako součin r/(r−1) př
 
 [ScoredWork](../src/SheldonMirror/ScoredWork.cs) oddělí vítězný základ v z intervalu [L,H] a uchová obě neprázdné části [L,v−1] a [v+1,H] se stejnými rozsahy číslic. Tyto tři disjunktní části přesně pokrývají původní interval. V databázi zůstává běžný seznam zbývajících oblastí. Po restartu se priority dopočítají z tohoto seznamu.
 
-Pracovní vlákna vybírají volné kořeny podle skóre a znovu je zařazují přibližně po dvou sekundách. Při shodě rozhoduje pořadí zařazení. Každý kořen má frontu nejvýše 256 oblastí. Při naplnění fronty se kratší strana po vítězi zpracuje do hloubky s předností lépe hodnocené poloviny. Tím se omezuje růst uloženého stavu. Kvůli tomuto omezení a paralelní práci není pořadí globálně sestupné. Nízké skóre může znamenat dlouhé čekání.
+Pracovní vlákna vybírají volné kořeny podle skóre a znovu je zařazují přibližně po dvou sekundách. Při shodě rozhoduje pořadí zařazení. Každá část má frontu s limitem 256 děleným počtem plánovaných částí, nejméně dvě oblasti. Při naplnění fronty se kratší strana po vítězi zpracuje do hloubky s předností lépe hodnocené poloviny. Tím se omezuje růst uloženého stavu. Kvůli tomuto omezení a paralelní práci není pořadí globálně sestupné. Nízké skóre může znamenat dlouhé čekání.
 
 Pouze výpočetní část existující služby při nezměněných závislostech aktualizuje příkaz `powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\UpdateEngine.ps1`. Zálohuje také starou výpočetní knihovnu a nechá beze změny aplikaci v oznamovací oblasti, nastavení vláken a způsob spouštění služby.
 
