@@ -33,8 +33,11 @@ Referenční řešení je $(73,37,21,12)$ při $b=10$. Cílem je **další** ře
 
 ## Dokumentace
 
+Živé statistiky otevřete dvojklikem na ikonu u hodin. [Význam pokrytí a odhadu času](docs/windows.md#statistiky-hledání)
+
 | Dokument | Obsah |
 |---|---|
+| [Vzory v 80 zrcadlových dvojicích](docs/mirror-patterns.md) | Nezávislý výpočet do 100 milionů, předpověď číslice pořadí a kontrolní skupina |
 | [Matematická teorie](docs/theory.md) | Nutné podmínky, prvočíselné meze, kongruence, bloková faktorizace a dosavadní výpočty |
 | [Pravděpodobnostní a numerický model](docs/probabilistic-model.md) | Model součinu číslic, Monte Carlo, Riemannova R-funkce, nuly zeta funkce, řízení priorit |
 | [Známé výsledky a kontrolní případy](docs/known-results.md) | Známá řešení, Janečkův výzkum, palindromy a varianty s různými základy |
