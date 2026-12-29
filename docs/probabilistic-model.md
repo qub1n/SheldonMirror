@@ -144,3 +144,8 @@ Zpočátku přidělit prioritu k=5, poté srovnat k=4,6 a delší zápisy; syste
 Potenciální model konečné vzácnosti: pokud by kalibrovaná očekávaná četnost hitů v daném experimentu byla λ a události přibližně nezávislé, pravděpodobnost ≥1 hitu by byla ≈1−exp(−λ). Zatím nemáme kalibraci λ ani oprávnění k předpokladu nezávislosti. Nelze vydávat konkrétní pravděpodobnost nového Sheldonova zrcadla.
 
 GitHub implementace: samostatné moduly pro tvrdé matematické filtry, aproximační funkce, skórování, sledování pokrytí, prioritní frontu pracovních jednotek, exaktní verifikaci. Dlouhodobé výsledky musí být reprodukovatelné (seed, verze algoritmu, parametry, rozsah, měření, přesnost).
+
+
+## Aktualizace: odhad absolutní modelové četnosti (29. 12. 2026)
+
+Viz [Odhad četnosti dalších Sheldonových čtveřic](chance-estimate.md). Nová numerická integrace kombinuje hustotu součinu, heuristiku zrcadlení, prvočíselnost a počet základen. Při velkých hodnotách dominuje souhrnně k=2, nikoli k=5. Model byl částečně otestován na širokých přibližných pásmech a ukazuje velmi nízké očekávání za 10^12. To nenahrazuje nezávislou kalibraci přesné rovnosti ani nedává rigorózní pravděpodobnost existence či výhry.
