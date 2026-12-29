@@ -1,7 +1,7 @@
 # Projekt Sheldonovo zrcadlo — matematická teorie v0.1
 Datum: 28. prosince 2026
 
-**Cíl:** najít novou čtveřici různých čísel, která splňuje současně součinovou a zrcadlovou vlastnost v jedné standardní poziční soustavě s celočíselným základem. Prioritou jsou oblasti, kde nejméně jedno prvočíslo přesahuje 10^12. Výhledově hodnoty do 10^19, kde jsou dostupné ostré explicitní meze počtu prvočísel.
+**Cíl:** najít novou čtveřici různých čísel, která splňuje současně součinovou a zrcadlovou vlastnost v jedné standardní poziční soustavě s celočíselným základem. Prioritou jsou oblasti, kde nejméně jedno prvočíslo přesahuje 10^12. Výhledově hodnoty do 10^19, kde jsou dostupné ostré explicitní meze počtu prvočísel; novější práce dovolují použít slabší rigorózní meze i za touto hranicí.
 
 Toto jsou pracovní výzkumné poznámky, nikoli oznámení objevu nebo důkazu neexistence. Podmínky případné Janečkovy odměny je třeba porovnat s jejich oficiálním zněním.
 
@@ -24,6 +24,8 @@ Pro x ≥ 17 platí π(x)>x/ln x. Pro 2 ≤ x ≤ 10^19 je k dispozici explicitn
   0 < li(x) − π(x) ≤ (√x/ln x) [1,95 + 3,9/ln x + 19,5/(ln x)^2].
 
 Proto můžeme počítat intervaly L(x) = li(x)−E(x), U(x) = li(x) namísto generování prvočísel. V implementaci musí být zaokrouhlování směrem ven; dosavadní prototyp používá numerickou rezervu, nikoli formálně certifikovanou intervalovou aritmetiku.
+
+**Rozšíření za 10^19 (rešerše 29. 12. 2026):** Johnston (2022) dokázal bez předpokladu plné RH, že pro 2657 ≤ x ≤ 1.101·10^26 platí |π(x)−li(x)| < √x ln(x)/(8π). Slabší mez √x ln(x) platí pro 2 ≤ x ≤ 2.165·10^30. V rozsahu do 10^19 zachováme ostřejší jednostrannou mez výše. Rozšíření matematicky podporovaného intervalu není tvrzením o výpočetně dosažitelné hranici kompletního hledání. Viz [Johnston](https://doi.org/10.1007/s11139-022-00616-x) a [rešerše](literature.md).
 
 Zdroje:
 - C. Pomerance, C. Spicer: Proof of the Sheldon Conjecture, 2019: https://math.dartmouth.edu/~carlp/sheldon02132019.pdf (jedinečnost v desítkové soustavě, explicitní prime-counting odhady).
