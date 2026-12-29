@@ -1,12 +1,14 @@
 // Enumerate reversed ranks independently of the product-constrained plan.
 // Larger rank m determines q, and reversing m gives n < m (even if m ends
 // in zero). For primes p<q the reversal of p cannot lose a leading place.
-public record SweepCursor(int Done, int Target, int Base = 2, int Rank = 1);
+public record SweepCursor(long Done, long Target, long Base = 2, long Rank = 1,
+    long DoneRank = 0, long Low = 0, long Before = 0, long Width = 0);
 
-public sealed class MirrorSweep
+public sealed partial class MirrorSweep
 {
-    public const int LimitQ = 1_000_000_000;
-    readonly int limit;
+    const int Legacy = 1_000_000_000;
+    public const long LimitQ = 100_000_000_000;
+    readonly long limit;
     readonly bool[] composite = new bool[1 << 18];
     int[] primes = new int[16384];
     int available;
@@ -16,9 +18,12 @@ public sealed class MirrorSweep
     public bool Finished => Cursor.Done == limit;
     public MirrorSweep(long max, SweepCursor? cursor = null, bool referencesChecked = false)
     {
-        limit = (int)Math.Min(max, LimitQ);
+        limit = Math.Min(max, LimitQ);
         ReferencesChecked = referencesChecked || limit < 400_000_000;
         Cursor = cursor ?? new(0, Math.Min(limit, 100000));
+        // Finished v1 checkpoints used Target == Done at the old cap.
+        if (Cursor.Done == Legacy && limit > Legacy && Cursor.Width == 0)
+            Cursor = new(Legacy, Math.Min(limit, 10L*Legacy), DoneRank: 50_847_534, Width: Legacy);
     }
 
     void Extend(int target)
@@ -41,7 +46,7 @@ public sealed class MirrorSweep
         sieved = end;
     }
 
-    static long Rev(int x, int b)
+    static long Rev(long x, long b)
     {
         long y = 0;
         while (x > 0) { y = y * b + x % b; x /= b; }
@@ -94,13 +99,19 @@ public sealed class MirrorSweep
                 References(found);
                 break;
             }
-            if (sieved < Cursor.Target) { Extend(Cursor.Target); continue; }
-            if (available == 0) available = RankAt(Cursor.Target);
-            int b = Cursor.Base, m = Math.Max(Cursor.Rank, Math.Max(previous + 1, b + 1));
+            if (Cursor.Width > 0) { TileStep(found); continue; }
+            if (sieved < Cursor.Target) { Extend((int)Cursor.Target); continue; }
+            if (available == 0) available = RankAt((int)Cursor.Target);
+            int b = (int)Cursor.Base, m = Math.Max((int)Cursor.Rank, Math.Max(previous + 1, b + 1));
             if (b > available / 2)
             {
                 previous = available;
-                Cursor = new(Cursor.Target, (int)Math.Min(limit, (long)Cursor.Target * 10));
+                if (Cursor.Target == Legacy && limit > Legacy)
+                {
+                    Cursor = new(Legacy, Math.Min(limit, 10L*Legacy), DoneRank: available, Width: Legacy);
+                    primes = [];
+                }
+                else Cursor = new(Cursor.Target, Math.Min(Math.Min(limit, Legacy), Cursor.Target * 10));
                 available = 0;
                 continue;
             }
