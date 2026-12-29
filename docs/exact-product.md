@@ -54,3 +54,47 @@ dotnet run -c Release --project experiments/ExactProduct -- 1000000000 data/exac
 python experiments/ExactProduct/check.py
 python experiments/ExactProduct/analyze.py
 ```
+
+## Proč se znaménka liší podle délky
+
+Označme u = π(q), r délku n v základu b a w = b^(r−1). Jestliže e je poslední číslice n, potom m = ew + D, kde 0 ≤ D < w. Rozklad u = hw + H se stejnou vahou dává
+
+    Δ = (h−e)w + H−D,    0 ≤ H < w.
+
+Pokud h ≠ e, znaménko je přesně znaménkem h−e. Je-li h = e, zbývá porovnat H a D. Rozklad funguje i pro e = 0 nebo h ≥ b.
+
+### Dvě číslice
+
+Píšeme p = ab+c, q = cb+a. Číslice a,c jsou nesoudělné s b, protože obě prvočísla převyšují b. Proto n = ac = db+e nekončí nulou. Musí mít dvě číslice, protože jednociferné n by mělo m = n. Platí m = eb+d. Pro přesnou shodu musí e = ⌊u/b⌋ a d = u mod b.
+
+Položme ρ(x) = π(x)/x. Z ac = ρ(p)(ab+c) dostáváme přesně
+
+    c/b = ρ(p)/(1−ρ(p)/a),
+    u/b² = ρ(q)(c/b + a/b²),
+    m/b² = e/b + d/b².
+
+Hodnota u/b² je tedy pro velká čísla a velké b přibližně součinem dvou malých hustot prvočísel. U m/b² má hlavní vliv zbytek ac modulo b. V datech je medián e/b roven 0,485 a medián u/b² jen 0,00366. Nevyžaduje to předpoklad rovnoměrného rozdělení zbytků. Samotné rovnice nedokazují četnost záporných odchylek mimo vzorek.
+
+### Tři a více číslic
+
+Pro p = ab²+xb+c je n = axc. Protože ac je nesoudělné s b a 0 < x < b, ani zde n nekončí nulou. Délka m je tedy délkou n. Přesná hranice mezi dvěma a třemi číslicemi pořadí je axc ≥ b². U delších zápisů už může být součin vnitřních číslic násobkem b, proto porovnáváme přímo délky m a u.
+
+| Délka p | m kratší než u | Stejná délka, Δ < 0 | Stejná délka, Δ > 0 | m delší než u |
+|---|---:|---:|---:|---:|
+| 2 | 0 | 7 198 | 29 | 0 |
+| 3 | 141 | 99 | 0 | 0 |
+| 4 a více | 24 | 17 | 4 | 3 |
+
+U všech 240 trojciferných případů má u tři číslice. Ve 141 případech tedy platí m < b² ≤ u. U 99 případů s trojciferným n je medián e/b roven 0,518 a medián u/b³ jen 0,00974. Znaménko je u všech 99 záporné. To je pozorování v tomto souboru, nikoli obecná věta.
+
+### Srovnání v pásmu 10⁷ ≤ max(p,q) ≤ 10⁹
+
+Relativní chyba je |Δ|/u. Uvedené prahy jsou popisné a v rámci pásma se velikosti mohou stále lišit.
+
+| Délka p | Počet | Minimum | Do 10 % | Do 25 % |
+|---|---:|---:|---:|---:|
+| 2 | 6 419 | 0,712 % | 8 | 16 |
+| 3 | 185 | 69,36 % | 0 | 0 |
+| 4 a více | 36 | 13,15 % | 0 | 3 |
+
+Blízkost v širokém okně ani vyváženost znamének neurčuje četnost přesných shod. Po odebrání kontroly není žádná nová shoda. Délky proto nelze spolehlivě seřadit podle šance na kandidáta ani podle výtěžnosti za hodinu. Výpočty reprodukuje [asymmetry.py](../experiments/ExactProduct/asymmetry.py) příkazem `python experiments/ExactProduct/asymmetry.py`.
