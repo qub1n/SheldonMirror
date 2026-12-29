@@ -1,0 +1,246 @@
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Security.Cryptography;
+using System.Text;
+
+public sealed class Ledger : IDisposable
+{
+    const string Version = "box-1";
+    readonly SqliteConnection db;
+    readonly string folder;
+    readonly Lock gate = new();
+    readonly FileStream? owner;
+    static readonly JsonSerializerOptions Options = new()
+    {
+        NumberHandling = JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString
+    };
+    static string Json<T>(T value) => JsonSerializer.Serialize(value, Options);
+    static T Parse<T>(string text) => JsonSerializer.Deserialize<T>(text, Options)!;
+    static string Hash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)));
+
+    public Ledger(string path, bool readOnly = false)
+    {
+        folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        if (!readOnly)
+        {
+            Directory.CreateDirectory(folder);
+            owner = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+        }
+        db = new(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Pooling = false,
+            Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate
+        }.ToString());
+        db.Open();
+        if (readOnly) return;
+        Exec("""
+            PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=FULL;
+            CREATE TABLE IF NOT EXISTS config(version TEXT,lim INTEGER,created TEXT);
+            CREATE TABLE IF NOT EXISTS roots(id TEXT PRIMARY KEY,root TEXT,stack TEXT,state TEXT,stats TEXT,checksum TEXT);
+            CREATE TABLE IF NOT EXISTS hits(root TEXT,b INTEGER,p INTEGER,q INTEGER,n INTEGER,m INTEGER,
+                state TEXT,piP INTEGER,piQ INTEGER,backend TEXT,PRIMARY KEY(b,p,q,n,m));
+            """);
+    }
+    public void Dispose() { db.Dispose(); owner?.Dispose(); }
+    SqliteCommand Command(string sql, params object?[] values)
+    {
+        var c = db.CreateCommand(); c.CommandText = sql;
+        for (int i = 0; i < values.Length; i++) c.Parameters.AddWithValue("@" + i, values[i] ?? DBNull.Value);
+        return c;
+    }
+    void Exec(string sql, params object?[] values) { using var c = Command(sql, values); c.ExecuteNonQuery(); }
+    List<string[]> Rows(string sql, params object?[] values)
+    {
+        using var c = Command(sql, values); using var r = c.ExecuteReader();
+        var rows = new List<string[]>();
+        while (r.Read()) rows.Add(Enumerable.Range(0, r.FieldCount).Select(i => r[i].ToString()!).ToArray());
+        return rows;
+    }
+    public void Plan(long? limit)
+    {
+        var config = Rows("SELECT * FROM config").SingleOrDefault();
+        if (config != null)
+        {
+            if (config[0] != Version || limit != null && limit != long.Parse(config[1])) throw new InvalidOperationException("Different plan or algorithm. Use another DB.");
+            Exec("UPDATE roots SET state='pending' WHERE state='running'");
+            return;
+        }
+        long max = limit ?? Max;
+        using var tx = db.BeginTransaction();
+        Exec("INSERT INTO config VALUES(@0,@1,@2)", Version, max, DateTime.UtcNow.ToString("O"));
+        foreach (var root in Search.Plan(max))
+        {
+            string data = Json(root), stack = Json(new[] { root });
+            Exec("INSERT INTO roots VALUES(@0,@1,@2,'pending','{}',@3)", Hash($"{Version}/{max}/both/{data}"), data, stack, Hash(stack));
+        }
+        tx.Commit();
+    }
+    public string Status()
+    {
+        lock (gate)
+        {
+            var rows = Rows("SELECT state,count(*) FROM roots GROUP BY state");
+            var hits = Rows("SELECT state,count(*) FROM hits GROUP BY state");
+            return "max=" + Rows("SELECT lim FROM config").Single()[0] + " roots " + string.Join(" ", rows.Concat(hits).Select(r => r[0] + "=" + r[1])) +
+                " boxes=" + Rows("SELECT coalesce(sum(json_extract(stats,'$.boxes')),0) FROM roots")[0][0];
+        }
+    }
+    public void Log(string message)
+    {
+        lock (gate)
+        {
+            var path = Path.Combine(folder, "search.log");
+            if (File.Exists(path) && new FileInfo(path).Length > 8_000_000) File.Move(path, path + ".1", true);
+            string line = $"{DateTimeOffset.Now:O} {message}";
+            Console.WriteLine(line); File.AppendAllText(path, line + Environment.NewLine);
+        }
+    }
+    void Publish()
+    {
+        foreach (var row in Rows("SELECT b,p,q,n,m,state FROM hits WHERE state IN ('confirmed','control')"))
+        {
+            string path = Path.Combine(folder, $"found-{row[0]}-{row[1]}.txt");
+            if (File.Exists(path)) continue;
+            string line = $"{row[5]} b={row[0]} p={row[1]} q={row[2]} n={row[3]} m={row[4]}";
+            Log(line); File.WriteAllText(path + ".tmp", line); File.Move(path + ".tmp", path);
+        }
+    }
+
+    void Save(string id, Candidate c, Evidence e)
+    {
+        Exec("INSERT OR REPLACE INTO hits VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@8,@9)",
+             id, c.B, c.P, c.Q, c.N, c.M, e.State, e.PiP, e.PiQ, e.Backend);
+    }
+    void Finish(string id, string state)
+    {
+        Exec("""
+            UPDATE roots SET state=CASE WHEN @1='completed' AND EXISTS(
+              SELECT 1 FROM hits WHERE root=@0 AND state='unresolved') THEN 'unresolved' ELSE @1 END WHERE id=@0
+            """, id, state);
+    }
+    public void Run(int threads, CancellationTokenSource stop, bool first = false)
+    {
+        var token = stop.Token;
+        var clock = Stopwatch.StartNew();
+        Log($"start threads={threads} {Status()}");
+        try
+        {
+            Publish();
+            var verify = new Verifier(token);
+            foreach (var r in Rows("SELECT root,b,p,q,n,m FROM hits WHERE state='unresolved'"))
+            {
+                token.ThrowIfCancellationRequested();
+                Candidate c = new(long.Parse(r[1]), long.Parse(r[2]), long.Parse(r[3]), long.Parse(r[4]), long.Parse(r[5]));
+                var e = verify.Verify(c);
+                Save(r[0], c, e);
+                if (e.State == "confirmed" && first) { stop.Cancel(); break; }
+            }
+            Publish();
+            foreach (var r in Rows("SELECT id FROM roots WHERE state='unresolved'")) Finish(r[0], "completed");
+            var ids = Rows("SELECT id FROM roots WHERE state IN ('pending','error') ORDER BY rowid");
+            Parallel.ForEach(ids, new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = token }, row =>
+            {
+                string id = row[0];
+                try
+                {
+                    string[] saved;
+                    lock (gate)
+                    {
+                        saved = Rows("SELECT stack,stats,checksum FROM roots WHERE id=@0", id).Single();
+                        Exec("UPDATE roots SET state='running' WHERE id=@0", id);
+                    }
+                    if (Hash(saved[0]) != saved[2]) throw new IOException("Checkpoint checksum mismatch");
+                    var stack = Parse<List<Box>>(saved[0]);
+                    var hits = new List<(Candidate, Evidence)>();
+                    var verifier = new Verifier(token);
+                    var solver = new Search(c => hits.Add((c, verifier.Verify(c)))) { Stats = Parse<Dictionary<string, long>>(saved[1]) };
+                    var timer = Stopwatch.StartNew();
+                    while (stack.Count > 0)
+                    {
+                        var box = stack[^1]; stack.RemoveAt(stack.Count - 1);
+                        solver.Step(box, stack);
+                        if (stack.Count != 0 && timer.ElapsedMilliseconds < 2000 && hits.Count == 0 && !token.IsCancellationRequested) continue;
+                        string data = Json(stack);
+                        lock (gate)
+                        {
+                            using var tx = db.BeginTransaction();
+                            foreach (var (candidate, e) in hits) Save(id, candidate, e);
+                            solver.Stats["prime_calls"] = solver.Stats.GetValueOrDefault("prime_calls") + verifier.Calls;
+                            verifier.Calls = 0;
+                            Exec("UPDATE roots SET stack=@1,stats=@2,checksum=@3 WHERE id=@0", id, data, Json(solver.Stats), Hash(data));
+                            Finish(id, stack.Count == 0 ? "completed" : token.IsCancellationRequested ? "pending" : "running");
+                            tx.Commit();
+                            if (hits.Count > 0)
+                            {
+                                Publish();
+                                foreach (var (c, e) in hits) if (e.State == "unresolved") Log($"{c} {e}");
+                                if (first && hits.Any(h => h.Item2.State == "confirmed")) stop.Cancel();
+                                hits.Clear();
+                            }
+                            if (clock.Elapsed.TotalMinutes >= 1) { Log(Status()); clock.Restart(); }
+                        }
+                        timer.Restart();
+                        token.ThrowIfCancellationRequested();
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception e)
+                {
+                    lock (gate) { Finish(id, "error"); Log(e.ToString()); }
+                    throw;
+                }
+            });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            Exec("UPDATE roots SET state='pending' WHERE state='running'");
+            Log("stop " + Status());
+        }
+    }
+    public void Export(string dest)
+    {
+        Directory.CreateDirectory(dest);
+        using var tx = db.BeginTransaction(deferred: true);
+        void Write(string file, string data) => File.WriteAllText(Path.Combine(dest, file), data);
+        var config = Rows("SELECT * FROM config").Single();
+        Write("run-metadata.json", Json(new
+        {
+            version = config[0],
+            limit = config[1],
+            started = config[2],
+            utc = DateTime.UtcNow,
+            runtime = Environment.Version.ToString(),
+            os = Environment.OSVersion.ToString(),
+            cpu = Environment.ProcessorCount,
+            orientation = "both",
+            bounds = "sieve + Buthe 128",
+            assembly = typeof(Search).Assembly.GetName().Version?.ToString()
+        }));
+        Write("coverage.json", Json(Rows("SELECT * FROM roots ORDER BY rowid").Select(r => new
+        {
+            id = r[0],
+            root = Parse<Box>(r[1]),
+            remaining = Parse<Box[]>(r[2]),
+            state = r[3],
+            stats = Parse<Dictionary<string, long>>(r[4]),
+            checksum = r[5]
+        })));
+        foreach (string name in new[] { "solutions", "unresolved", "analytic-candidates" })
+        {
+            var lines = new List<string> { "b,p,q,n,m,k,orientation,state,pi_p,pi_q,backend,root" };
+            foreach (var r in Rows("SELECT b,p,q,n,m,state,piP,piQ,backend,root FROM hits ORDER BY b,p"))
+            {
+                if (name == "solutions" && r[5] is not ("confirmed" or "control") || name == "unresolved" && r[5] != "unresolved") continue;
+                long p = long.Parse(r[1]);
+                lines.Add(string.Join(",", r.Take(5)) + $",{Digits(p, long.Parse(r[0])).Count()},{(p < long.Parse(r[2]) ? "p<q" : "p>q")}," +
+                    string.Join(",", r.Skip(5).Select(v => "\"" + v.Replace("\"", "\"\"") + "\"")));
+            }
+            Write(name + ".csv", string.Join(Environment.NewLine, lines));
+        }
+        tx.Commit();
+    }
+}

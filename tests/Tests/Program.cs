@@ -1,0 +1,131 @@
+using static Numbers;
+using Z = System.Numerics.BigInteger;
+using System.Text.Json;
+
+void Assert(bool ok, string s = "failed") { if (!ok) throw new Exception(s); }
+var rnd = new Random(7037);
+for (int test = 0; test < 10000; test++)
+{
+    int n = rnd.Next(50), m = rnd.Next(1, 100), a = rnd.Next(-200, 200), v = rnd.Next(-200, 200);
+    Assert(Sum(n, m, a, v) == Enumerable.Range(0, n).Sum(i => (long)Math.Floor((a * i + v) / (double)m)), "sum");
+    if (test >= 1000) continue;
+    int high = v + rnd.Next(30);
+    Strip s = new(a, v, high, m);
+    long l = Max - 100;
+    var want = new List<(long, Z)>();
+    for (long b = l; b <= l + n; b++)
+        for (Z c = Ceil((Z)a * b + v, m); c * m <= (Z)a * b + high; c++) want.Add((b, c));
+    Assert(s.Count(l, l + n) == want.Count && s.Points(l, l + n).SequenceEqual(want), "strip");
+}
+Assert(new Strip(0, 1, 1, 2).Count(1, Max) == 0);
+for (int i = 0; i < 5000; i++)
+{
+    int b = rnd.Next(2, 12), r = rnd.Next(1, 5), length = rnd.Next(r + 1);
+    int power = (int)Z.Pow(b, r), mod = (int)Z.Pow(b, length), suffix = rnd.Next(mod);
+    int l = rnd.Next(power), h = rnd.Next(l, power), j = rnd.Next(power), k = rnd.Next(j, power);
+    int count = 0;
+    for (int x = Math.Max(l, power / b); x <= h; x++)
+    {
+        var y = Reverse(x, b);
+        if (y >= j && y <= k && x % mod == suffix) count++;
+    }
+    Assert(Ranks.Count(b, r, l, h, j, k, suffix, length) == count, "dp");
+    int u = rnd.Next(1, 100);
+    var prog = Ranks.Progression(u, suffix, mod, l);
+    for (int t = l; t <= Math.Min(l + 30, h); t++)
+        Assert((u * t % mod == suffix) == (prog is { } seq && t >= seq.First && (t - seq.First) % seq.Step == 0), "progression");
+}
+Assert(Ranks.Count(10, 3, 120, 120, 21, 21) == 1);
+Assert(Ranks.Count(1000000000, 2, 0, Max, 0, Max) == Max - 1000000000);
+Assert(Ranks.Factors(12, [new(1, 6), new(1, 6)]).Count() == 4);
+Assert(!Prime(341550071728321) && !Prime(3825123056546413051) && Prime(2305843009213693951));
+foreach (var (x, pi) in new (long, long)[] { (2, 1), (17, 7), (1000000000, 50847534), (1000000000000, 37607912018), (Max, 24739954287740860) })
+{
+    var r = Bounds.Analytic(x); Assert(r.Low <= pi && pi <= r.High, "bounds " + x);
+}
+for (int i = 0; i < 2000; i++)
+{
+    int p = rnd.Next(2, Limit);
+    var r = Bounds.Analytic(p); Assert(r.Low <= Pi.Value[p] && Pi.Value[p] <= r.High);
+    var box = Enumerable.Range(0, 4).Select(_ => new Range64(rnd.Next(1, 5), rnd.Next(5, 9))).ToArray();
+    Z[] v = Enumerable.Range(0, 4).Select(_ => (Z)rnd.Next(-10, 11)).ToArray();
+    var trimmed = box.ToArray(); bool ok = Polytope.Row(trimmed, v, -3, 8);
+    for (long a = box[0].L; a <= box[0].H; a++)
+        for (long b = box[1].L; b <= box[1].H; b++)
+            for (long c = box[2].L; c <= box[2].H; c++)
+                for (long d = box[3].L; d <= box[3].H; d++)
+                {
+                    Z z = v[0] * a + v[1] * b + v[2] * c + v[3] * d;
+                    if (z >= -3 && z <= 8) Assert(ok && trimmed[0].Has(a) && trimmed[1].Has(b) && trimmed[2].Has(c) && trimmed[3].Has(d));
+                }
+}
+foreach (int n in new[] { 5, 50, 72, 73, 100, 1000, 5000 })
+{
+    var list = new List<Candidate>();
+    var solve = new Search(list.Add);
+    var stack = Search.Plan(n).ToList();
+    while (stack.Count > 0)
+    {
+        var box = stack[^1]; stack.RemoveAt(stack.Count - 1); solve.Step(box, stack);
+    }
+    Assert(list.SequenceEqual(Verifier.Oracle(n)) && list.Count == (n >= 73 ? 1 : 0), "oracle " + n);
+}
+int rows = 0;
+foreach (var line in File.ReadLines("data/direct-two-digit-candidates.csv").Skip(1))
+{
+    var f = line.Split(',').Skip(1).Select(long.Parse).ToArray();
+    long b = f[0], a = f[1], c = f[2], d = f[3];
+    var list = new List<Candidate>();
+    var solver = new Search(list.Add);
+    var stack = new List<Box> { new(17, Max, [new(b - 2, b + 2), new(a - 1, a + 1), new(c - 2, c + 2), new(d, d)], 2) };
+    while (stack.Count != 0)
+    {
+        var box = stack[^1]; stack.RemoveAt(stack.Count - 1); solver.Step(box, stack);
+    }
+    Assert(list.Contains(new(b, f[5], f[6], f[7], f[8])) && f[9] != f[7], "legacy " + b);
+    if (args.Contains("--primecount"))
+    {
+        var result = new Verifier(default).Verify(new(b, f[5], f[6], f[7], f[8]));
+        Assert(result.State == "rejected" && result.PiP == f[9], "legacy rank " + b);
+    }
+    rows++;
+}
+Assert(rows == 21);
+foreach (var box in Search.Plan(Max))
+{
+    var pending = new List<Box> { box };
+    var search = new Search(_ => { });
+    for (int i = 0; i < 10 && pending.Count > 0; i++)
+    {
+        int index = rnd.Next(pending.Count);
+        var current = pending[index];
+        pending.RemoveAt(index);
+        search.Step(current, pending);
+    }
+}
+for (int i = 0; i < 1000; i++)
+{
+    long x = rnd.NextInt64(Limit + 1, Max);
+    var outer = Bounds.Rank(x);
+    var inner = Bounds.Analytic(x);
+    Assert(outer.Low <= inner.Low && outer.High >= inner.High, "cached interval " + x);
+}
+var tmp = Directory.CreateTempSubdirectory().FullName;
+string file = Path.Combine(tmp, "state.db");
+using (var ledger = new Ledger(file))
+{
+    ledger.Plan(100000); ledger.Run(1, new CancellationTokenSource(60));
+    Assert(ledger.Status().Contains("pending"));
+}
+using (var ledger = new Ledger(file))
+{
+    ledger.Plan(null); ledger.Run(2, new()); ledger.Export(tmp);
+    Assert(!ledger.Status().Contains("pending") && ledger.Status().Contains("control=1"));
+    Assert(File.ReadAllLines(Path.Combine(tmp, "solutions.csv")).Length == 2);
+}
+if (args.Contains("--primecount"))
+{
+    var verifier = new Verifier(default);
+    Assert(verifier.Count(1000000000, true) == 50847534 && verifier.Count(1000000000000) == 37607912018);
+}
+Console.WriteLine("OK");
