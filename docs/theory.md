@@ -153,3 +153,8 @@ Dřívější cílený dvojciferný test: 10 sousedních základů kolem 10^7, 2
 5. Oddělit prokazatelně úplné filtry od heuristické priority úloh. Nezaměňovat numerickou simulaci s důkazem.
 6. Připravit následně C# vyhledávač s nezávislou kontrolou výsledků, checkpointy a zaznamenáním skutečného pokrytí prostoru. Použít přesný prime-counting algoritmus až pro kandidáty, kteří projdou všemi nutnými podmínkami.
 7. Hypotéza řešitele: u vyšších délek je kombinace blokové kongruence, rozkladu součinu a odhadu rozdílu pořadí perspektivnější než samotná výpočetní síla. Není zaručeno, že další řešení existuje.
+
+
+## Aktualizace: přímá inverze dvojciferného případu
+
+Viz [Přímé odvození základu](two-digit-direct-search.md). Pro p=ab+c, q=cb+a, ac=db+e, π(q)=eb+d platí přesná identita p/π(p)=a/d+1/a−(π(q)−d)/(d(q−a)). Pomocí dvou monotónních inverzí a lineární kongruence jsme realizovali prototyp, který nevypočítává kandidáty enumerací každého základu. Na vymezených podoblastech do 10^18 byly všechny nalezené kandidáty přesně vyřazeny; úplnost floating-point prototypu musí být ještě rigorózně certifikována.

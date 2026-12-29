@@ -24,6 +24,7 @@ Referenční řešení je $(73,37,21,12)$ při $b=10$. Cílem je **další** ře
 | [Známé výsledky a kontrolní případy](docs/known-results.md) | Známá řešení, Janečkův výzkum, palindromy a varianty s různými základy |
 | [Rešerše literatury](docs/literature.md) | Nalezená studie AIM271, vědecké práce, přesnější meze a referenční dvojice |
 | [Odhad četnosti dalších řešení](docs/chance-estimate.md) | Model podle báze a velikosti čísel; řádový odhad a test na 60 milionech zápisů |
+| [Přímé dvojciferné hledání](docs/two-digit-direct-search.md) | Algebraická inverze základu, kongruence a experimenty až do 10^18 |
 | [Plán vývoje](docs/roadmap.md) | Milníky, C# architektura, reprodukovatelnost, ověřování a pokrytí prostoru |
 
 ## Strategie
