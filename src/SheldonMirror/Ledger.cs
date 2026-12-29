@@ -7,6 +7,7 @@ using System.Text;
 public sealed class Ledger : IDisposable
 {
     const string Version = "box-1";
+    const string Engine = "triangular-4d-1";
     readonly SqliteConnection db;
     readonly string folder;
     readonly Lock gate = new();
@@ -39,6 +40,7 @@ public sealed class Ledger : IDisposable
             PRAGMA journal_mode=WAL;
             PRAGMA synchronous=FULL;
             CREATE TABLE IF NOT EXISTS config(version TEXT,lim INTEGER,created TEXT);
+            CREATE TABLE IF NOT EXISTS upgrades(engine TEXT PRIMARY KEY,utc TEXT,oldCoverage TEXT);
             CREATE TABLE IF NOT EXISTS roots(id TEXT PRIMARY KEY,root TEXT,stack TEXT,state TEXT,stats TEXT,checksum TEXT);
             CREATE TABLE IF NOT EXISTS hits(root TEXT,b INTEGER,p INTEGER,q INTEGER,n INTEGER,m INTEGER,
                 state TEXT,piP INTEGER,piQ INTEGER,backend TEXT,PRIMARY KEY(b,p,q,n,m));
@@ -65,6 +67,7 @@ public sealed class Ledger : IDisposable
         if (config != null)
         {
             if (config[0] != Version || limit != null && limit != long.Parse(config[1])) throw new InvalidOperationException("Different plan or algorithm. Use another DB.");
+            ValidatePlan(long.Parse(config[1]));
             Exec("UPDATE roots SET state='pending' WHERE state='running'");
             return;
         }
@@ -77,6 +80,47 @@ public sealed class Ledger : IDisposable
             Exec("INSERT INTO roots VALUES(@0,@1,@2,'pending','{}',@3)", Hash($"{Version}/{max}/both/{data}"), data, stack, Hash(stack));
         }
         tx.Commit();
+        ValidatePlan(max);
+    }
+
+    // The engine changes, the partition and serialized stack do not. Keep
+    // the previous completion frontier for audit before accepting old work.
+    void ValidatePlan(long max)
+    {
+        using var tx = db.BeginTransaction();
+        var saved = Rows("SELECT id,root,stack,state,stats,checksum FROM roots ORDER BY rowid");
+        var expected = Search.Plan(max).Select(Json).ToArray();
+        if (saved.Count != expected.Length) throw new InvalidDataException("Incomplete root manifest");
+        for (int i = 0; i < saved.Count; i++)
+        {
+            var r = saved[i];
+            if (r[1] != expected[i] || r[0] != Hash($"{Version}/{max}/both/{r[1]}") ||
+                Hash(r[2]) != r[5] || (r[2] == "[]") != (r[3] is "completed" or "unresolved") ||
+                r[3] is not ("completed" or "unresolved" or "running" or "pending" or "error"))
+                throw new InvalidDataException("Incompatible checkpoint " + r[0]);
+        }
+        Exec("INSERT OR IGNORE INTO upgrades VALUES(@0,@1,@2)", Engine, DateTime.UtcNow.ToString("O"), Json(saved));
+        tx.Commit();
+    }
+
+    public void RunAdjustable(int initial, CancellationToken stopping, string settings)
+    {
+        int workers = WorkerSetting.Read(initial, settings);
+        while (!stopping.IsCancellationRequested)
+        {
+            using var batch = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+            var work = Task.Run(() => Run(workers, batch));
+            int next = workers;
+            while (!work.IsCompleted && !stopping.IsCancellationRequested)
+            {
+                if (work.Wait(750)) break;
+                next = WorkerSetting.Read(workers, settings);
+                if (next != workers) { batch.Cancel(); break; }
+            }
+            work.GetAwaiter().GetResult();
+            if (next == workers || stopping.IsCancellationRequested) return;
+            workers = WorkerSetting.Read(next, settings);
+        }
     }
     public string Status()
     {
@@ -125,7 +169,7 @@ public sealed class Ledger : IDisposable
     {
         var token = stop.Token;
         var clock = Stopwatch.StartNew();
-        Log($"start threads={threads} {Status()}");
+        Log($"start threads={threads} engine={Engine} {Status()}");
         try
         {
             Publish();
@@ -141,7 +185,9 @@ public sealed class Ledger : IDisposable
             Publish();
             foreach (var r in Rows("SELECT id FROM roots WHERE state='unresolved'")) Finish(r[0], "completed");
             var ids = Rows("SELECT id FROM roots WHERE state IN ('pending','error') ORDER BY rowid");
-            Parallel.ForEach(ids, new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = token }, row =>
+            var queue = System.Collections.Concurrent.Partitioner.Create(ids,
+                System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering);
+            Parallel.ForEach(queue, new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = token }, row =>
             {
                 string id = row[0];
                 try
@@ -210,6 +256,7 @@ public sealed class Ledger : IDisposable
         Write("run-metadata.json", Json(new
         {
             version = config[0],
+            engine = Engine,
             limit = config[1],
             started = config[2],
             utc = DateTime.UtcNow,

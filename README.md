@@ -10,7 +10,7 @@ dotnet run -c Release --project tests/Tests
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -Start
 ```
 
-Příkaz s `-Start` zapne dlouhodobý výpočet včetně automatického startu po restartu. Pravým tlačítkem na ikonu SheldonMirror u hodin lze výpočet vypnout i znovu zapnout. Výzkumná verze plánuje celý rozsah do 10¹⁸. Úplné prohledání a nezávislá certifikace zůstávají otevřené.
+Příkaz s `-Start` zapne dlouhodobý výpočet včetně automatického startu po restartu. Pravým tlačítkem na ikonu SheldonMirror u hodin lze výpočet vypnout, zapnout nebo změnit počet procesorů. Pro zachování počtu vláken při aktualizaci vynechte `-Threads 1`. Dvojciferná větev využívá [4D mřížku](docs/lattice4.md). Výzkumná verze plánuje celý rozsah do 10¹⁸. Úplné prohledání a nezávislá certifikace zůstávají otevřené.
 
 Výzkumný projekt: hledání dalšího netriviálního Sheldonova zrcadla v jedné poziční číselné soustavě. Chceme překonat dosavadní výpočetní rozsahy **matematickými redukcemi a pravděpodobnostně řízeným numerickým hledáním**, ne pouhým procházením prvočísel.
 

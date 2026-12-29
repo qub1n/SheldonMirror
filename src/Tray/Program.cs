@@ -43,6 +43,32 @@ static class Program
         state.Enabled = false;
         menu.Items.Add("Zapnout i po restartu", null, (_, _) => Toggle("on"));
         menu.Items.Add("Vypnout do dalšího zapnutí", null, (_, _) => Toggle("off"));
+        var processors = new ToolStripMenuItem();
+        menu.Items.Add(processors);
+        int selected = WorkerSetting.Read(1);
+        void UpdateSelection()
+        {
+            selected = WorkerSetting.Read(selected);
+            processors.Text = $"Počet procesorů ({selected} z {Environment.ProcessorCount})";
+            foreach (ToolStripMenuItem option in processors.DropDownItems)
+                option.Checked = (int)option.Tag! == selected;
+        }
+        for (int i = 1; i <= Environment.ProcessorCount; i++)
+        {
+            int n = i;
+            var item = new ToolStripMenuItem(n.ToString()) { Tag = n };
+            item.Click += (_, _) =>
+            {
+                try { WorkerSetting.Write(n); selected = n; UpdateSelection(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    MessageBox.Show("Volbu nelze uložit. " + e.Message, Name);
+                }
+            };
+            processors.DropDownItems.Add(item);
+        }
+        UpdateSelection();
+        menu.Opening += (_, _) => UpdateSelection();
         menu.Items.Add("Otevřít log", null, (_, _) =>
         {
             string log = Path.Combine(Data, "search.log");

@@ -128,4 +128,54 @@ if (args.Contains("--primecount"))
     var verifier = new Verifier(default);
     Assert(verifier.Count(1000000000, true) == 50847534 && verifier.Count(1000000000000) == 37607912018);
 }
+LatticeTests.Run();
+if (args.Contains("--snapshot"))
+{
+    string source = args[Array.IndexOf(args, "--snapshot") + 1];
+    string copy = Path.Combine(tmp, "copy.db");
+    using (var original = new Microsoft.Data.Sqlite.SqliteConnection(
+        new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = source, Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly }.ToString()))
+    using (var backup = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + copy))
+    {
+        original.Open(); backup.Open();
+        original.BackupDatabase(backup);
+    }
+    using var replica = new Ledger(copy);
+    Console.WriteLine("Snapshot " + replica.Status());
+    replica.Plan(null);
+    replica.Run(1, new CancellationTokenSource(500));
+}
+string config = Path.Combine(tmp, "threads.txt");
+File.WriteAllText(config, "1");
+for (int n = Environment.ProcessorCount; n > 0; n--)
+{
+    WorkerSetting.Write(n, config);
+    Assert(WorkerSetting.Read(0, config) == n);
+}
+if (Environment.ProcessorCount > 1)
+{
+    using var adjustable = new Ledger(Path.Combine(tmp, "workers.db"));
+    adjustable.Plan(Max);
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+    var task = Task.Run(() => adjustable.RunAdjustable(1, timeout.Token, config));
+    try
+    {
+        foreach (int workers in new[] { 1, 2, 1 })
+        {
+            WorkerSetting.Write(workers, config);
+            while (!File.ReadAllLines(Path.Combine(tmp, "search.log")).Last(line => line.Contains("start threads="))
+                .Contains($"threads={workers} engine="))
+                await Task.Delay(100, timeout.Token);
+            await Task.Delay(250, timeout.Token);
+        }
+    }
+    finally { timeout.Cancel(); await task; }
+    Assert(!adjustable.Status().Contains("running") && !adjustable.Status().Contains("error"));
+}
+if (args.Contains("--benchmark"))
+{
+    LatticeTests.Benchmark(1000000);
+    LatticeTests.Benchmark(10000000);
+    LatticeTests.Benchmark(100000000);
+}
 Console.WriteLine("OK");

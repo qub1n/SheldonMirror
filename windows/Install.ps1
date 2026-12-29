@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param([switch]$Elevated,[switch]$BuildOnly,[switch]$Remove,[switch]$Start,[ValidateRange(1,128)][int]$Threads=1)
+param([switch]$Elevated,[switch]$BuildOnly,[switch]$Remove,[switch]$Start,
+      [ValidateRange(1,65535)][int]$Threads=1,[switch]$ResetThreads,
+      [ValidatePattern('^S-1-[0-9-]+$')][string]$OwnerSid)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 $stage=Join-Path $root 'build\install'
@@ -22,10 +24,11 @@ if (!$Elevated) {
         Expand-Archive $zip "$stage\SheldonMirror" -Force
         if ($BuildOnly){return}
     }
-    $options="-Elevated -Threads $Threads"
+    $currentSid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $options="-Elevated -Threads $Threads -OwnerSid $currentSid"
+    if ($PSBoundParameters.ContainsKey('Threads')){$options+=' -ResetThreads'}
     if ($Remove){$options+=' -Remove'}
     if ($Start){$options+=' -Start'}
-    Get-Process -Name SheldonTray -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $tray} | Stop-Process
     $p=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File ""$PSCommandPath"" $options" -Wait -PassThru
     if ($p.ExitCode){throw "Installation failed ($($p.ExitCode)). See build\install.log"}
     if ($Remove){
@@ -45,8 +48,10 @@ try {
         if (!$old.PathName.StartsWith('"'+$bin+'\SheldonMirror.exe" service ')){throw 'Service name already used'}
         if ($svc.Status -eq 'Running' -and !$Remove){$Start=$true}
         Stop-Service SheldonMirror
+        $svc.WaitForStatus('Stopped',[timespan]::FromSeconds(30))
         $svc.Dispose()
     }
+    Get-Process -Name SheldonTray -ErrorAction SilentlyContinue | Where-Object {$_.Path -eq $tray} | Stop-Process
     if ($Remove){
         if ($svc){
             sc.exe delete SheldonMirror
@@ -60,6 +65,24 @@ try {
     }
     icacls.exe $data /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-19:(OI)(CI)M' '*S-1-5-32-545:(OI)(CI)RX'
     if ($LASTEXITCODE){throw 'Data ACL failed'}
+    if (Test-Path -LiteralPath "$data\search.db") {
+        # With the writer stopped, preserve the DB and any WAL as a single snapshot.
+        $backup=Join-Path $data ('backup-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+        New-Item -ItemType Directory -Path $backup | Out-Null
+        foreach ($file in 'search.db','search.db-wal','search.db-shm','search.log','threads.txt'){
+            if (Test-Path -LiteralPath "$data\$file"){
+                Copy-Item -LiteralPath "$data\$file" -Destination $backup
+                if ((Get-FileHash "$data\$file").Hash -ne (Get-FileHash "$backup\$file").Hash){throw 'Backup mismatch'}
+            }
+        }
+    }
+    $setting=Join-Path $data 'threads.txt'
+    if ((Test-Path $setting) -and ((Get-Item $setting).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unexpected link'}
+    if ($ResetThreads -or !(Test-Path $setting)) {
+        [IO.File]::WriteAllText($setting,[string]$Threads,[Text.Encoding]::ASCII)
+    }
+    icacls.exe $setting /grant:r "*${OwnerSid}:(R,W)"
+    if ($LASTEXITCODE){throw 'Settings ACL failed'}
     foreach ($app in 'SheldonMirror','Tray'){Copy-Item "$stage\$app\*" -Destination $bin -Force -Recurse}
     $mode=if ($Start){'auto'}else{'demand'}
     $action=if ($svc){'config'}else{'create'}

@@ -7,7 +7,7 @@ public readonly record struct Range64(long L, long H)
 public record Box(long From, long To, Range64[] Axes, int K = 0);
 public record Candidate(long B, long P, long Q, long N, long M);
 
-public class Search(Action<Candidate> submit)
+public class Search(Action<Candidate> submit, bool lattice = true)
 {
     public Dictionary<string, long> Stats = new();
     public void Mark(string reason) => Stats[reason] = Stats.GetValueOrDefault(reason) + 1;
@@ -107,6 +107,10 @@ public class Search(Action<Candidate> submit)
                     return;
                 }
             }
+            if (lattice && (a.Width != 0 || d.Width != 0) &&
+                b.Width < 64 && (b.Width + 1) * (a.Width + 1) <= 64 &&
+                LatticeLeaf(box, (long)p, (long)P, (long)q, (long)Q, (long)emin, (long)emax))
+                return;
         }
         else if (basis.Width == 0)
         {
@@ -127,6 +131,24 @@ public class Search(Action<Candidate> submit)
         stack.Add(box with { Axes = right }); stack.Add(box);
     }
 
+
+    bool LatticeLeaf(Box box, long p, long P, long q, long Q, long emin, long emax)
+    {
+        var (f, g) = Lattice4.Build(box.Axes, p, P, q, Q, emin, emax);
+        Span<Lattice4.Point> points = stackalloc Lattice4.Point[64];
+        int count = Lattice4.Enumerate(box.Axes, f, g, points, 192);
+        if (count < 0) { Mark("lattice split"); return false; }
+        Mark(count == 0 ? "lattice empty" : "lattice solved");
+        Stats["lattice points"] = Stats.GetValueOrDefault("lattice points") + count;
+        foreach (var (b, a, c, d) in points[..count])
+        {
+            if (a >= b || c >= b || a == c || d >= a) continue;
+            Z n = (Z)a * c, e = n - (Z)b * d;
+            if (e < emin || e > emax || e >= c || e >= b) continue;
+            Check(box, b, (Z)a * b + c, (Z)c * b + a, n);
+        }
+        return true;
+    }
 
     bool Blocks(Box box, int k, long l, long h, long j, long t)
     {

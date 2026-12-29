@@ -15,11 +15,11 @@ class Program
             string path = Option("db") ?? "search.db";
             long? max = Option("max") is { } raw ? long.Parse(raw) : null;
             int threads = int.Parse(Option("threads") ?? "1");
-            if (threads < 1 || threads > Environment.ProcessorCount) throw new ArgumentException("threads");
             if (mode == "service" && OperatingSystem.IsWindows())
             {
                 ServiceBase.Run(new MirrorService(path, threads)); return 0;
             }
+            if (threads < 1 || threads > Environment.ProcessorCount) throw new ArgumentException("threads");
             if (mode == "oracle")
             {
                 foreach (var c in Verifier.Oracle((int)(max ?? 5000))) Console.WriteLine(c);
@@ -87,19 +87,20 @@ sealed class MirrorService : ServiceBase
     protected override void OnStart(string[] args)
     {
         Program.LowPriority();
-        work = Task.Run(() =>
+        work = Task.Factory.StartNew(() =>
         {
             try
             {
                 using var ledger = new Ledger(path);
-                ledger.Plan(null); ledger.Run(threads, stop);
+                ledger.Plan(null);
+                ledger.RunAdjustable(threads, stop.Token, WorkerSetting.FileName);
             }
             catch (Exception e)
             {
                 ExitCode = 1;
                 File.AppendAllText(path + ".log", $"{DateTimeOffset.Now:O} {e}\n");
             }
-        });
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         _ = work.ContinueWith(_ => { if (!stop.IsCancellationRequested) Stop(); });
     }
     protected override void OnStop() { stop.Cancel(); work?.Wait(TimeSpan.FromSeconds(15)); }
