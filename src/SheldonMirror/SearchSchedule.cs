@@ -28,8 +28,9 @@ internal sealed class SearchSchedule
     {
         if (threads < 1) throw new ArgumentOutOfRangeException(nameof(threads));
         if (threads == 1) return (1, 0, 0); // alternate with a mirror slice
-        int score = (int)Math.Round((threads - 1) * (3.0 / 11));
-        return (threads - 1 - score, score, 1);
+        int mirrors = Math.Min(6, threads / 2);
+        int score = (int)Math.Round((threads - mirrors) * (3.0 / 11));
+        return (threads - mirrors - score, score, mirrors);
     }
 
     internal void Add(Job job) => waiting.Add(job);

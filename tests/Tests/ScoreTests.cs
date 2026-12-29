@@ -20,12 +20,12 @@ public static class ScoreTests
 
     static void Schedule()
     {
-        Check(SearchSchedule.Split(12) == (8, 3, 1));
+        Check(SearchSchedule.Split(12) == (4, 2, 6));
         for (int threads = 1; threads <= 128; threads++)
         {
             var (small, score, mirrors) = SearchSchedule.Split(threads);
             Check(small > 0 && score >= 0 && small + score + mirrors == threads);
-            Check(mirrors == (threads == 1 ? 0 : 1));
+            Check(mirrors == Math.Min(6, threads / 2));
         }
         var queue = new SearchSchedule();
         SearchSchedule.Job Job(string id, long upper, long b) =>

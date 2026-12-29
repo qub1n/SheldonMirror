@@ -51,6 +51,24 @@ public static class MirrorTests
         if (!resumed || chunked.Count != expected.Count || !expected.SetEquals(chunked))
             throw new Exception("tiled mirrors");
 
+        foreach (long width in new long[] { 0, 1500 })
+        {
+            var parallel = new MirrorSweep(max, new(0, 1000, Width: width));
+            List<Candidate> all = [];
+            bool changed = false;
+            while (!parallel.Finished)
+            {
+                all.AddRange(parallel.Advance(TimeSpan.FromMilliseconds(1), default, changed ? 2 : 6));
+                if (!changed && parallel.Cursor.Lanes != null)
+                {
+                    parallel = new(max, parallel.Cursor);
+                    changed = true;
+                }
+            }
+            if (!changed || all.Count != expected.Count || !expected.SetEquals(all))
+                throw new Exception("parallel mirror coverage");
+        }
+
         var upgraded = new MirrorSweep(Numbers.Max, new(1000000000, 1000000000), true);
         if (upgraded.Finished || upgraded.Cursor != new SweepCursor(1000000000, 10000000000,
             DoneRank: 50847534, Width: 1000000000)) throw new Exception("old mirror limit");
@@ -81,7 +99,8 @@ public static class MirrorTests
         bool inside = false;
         while (!blocks.Finished)
         {
-            more.AddRange(blocks.Advance(TimeSpan.Zero, default));
+            more.AddRange(blocks.Advance(inside ? TimeSpan.FromMilliseconds(5) : TimeSpan.Zero,
+                default, inside ? 6 : 1));
             if (!inside && blocks.Cursor.Rank > 1)
             {
                 blocks = new(1000000, blocks.Cursor);

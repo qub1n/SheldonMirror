@@ -51,7 +51,9 @@ Pro aktualizaci samotného výpočetního jádra lze spustit [Aktualizovat.cmd](
 
 Ve statistikách je pod hlavním plánem samostatná záložka **Zrcadla bez součinu**. Sloupce p a q jsou prvočísla, π(p) a π(q) jejich skutečná pořadí. Přepínač **Číslice v základu b** zobrazí tyto čtyři sloupce jako seznamy hodnot číslic. Základ, součin a rozdíl zůstávají desítkové. Odchylka je menší z hodnot |součin − pořadí| / pořadí pro obě prvočísla. Rozdíl používá stejné pořadí a zachovává znaménko. Přepínač **Nejmenší odchylka první** seřadí dvojice vzestupně. Vysvětlení koncové nuly je v nápovědě u π(q).
 
-[Samostatný průchod](../src/SheldonMirror/MirrorSweep.cs) postupuje po pásmech do 100 tisíc, milionu, 10 milionů, 100 milionů, miliardy, 10 miliard a 100 miliard, nejvýše po mez zvoleného plánu. Při nejméně dvou vláknech má průchod vlastní vlákno v rámci nastaveného limitu. Při jediném vlákně se střídá přibližně 300 ms průchodu bez součinu se dvěma sekundami hlavního výpočtu. Síto se po restartu znovu vytvoří v paměti, pozice v průchodu se načte z databáze. Pro miliardu má pole prvočísel velikost 256 MiB.
+[Samostatný průchod](../src/SheldonMirror/MirrorSweep.cs) postupuje po pásmech do 100 tisíc, milionu, 10 milionů, 100 milionů, miliardy, 10 miliard a 100 miliard, nejvýše po mez zvoleného plánu. Při nejméně dvou vláknech dostane průchod polovinu nastaveného počtu zaokrouhlenou dolů, nejvýše šest. Při jediném vlákně se střídá přibližně 300 ms průchodu bez součinu se dvěma sekundami hlavního výpočtu. Síto se po restartu znovu vytvoří v paměti, pozice v průchodu se načte z databáze. Pro miliardu má pole prvočísel velikost 256 MiB.
+
+Při paralelním hledání se zbývající základy rozdělí do šesti skupin podle zbytku po dělení šesti. První skupina naváže v rozpracovaném základu přesně od uloženého pořadí, ostatní začnou následujícími základy. Pole Lanes v mirror_progress obsahuje šest samostatných pozic. Nálezy a všechny pozice se ukládají v jedné transakci. Tray ukazuje nejnižší rozpracovaný základ. Dokončení pásma vyžaduje dokončení všech skupin. Při nižším počtu vláken se stejné skupiny zpracují postupně. Příprava sdíleného síta probíhá jednou na jednom vlákně.
 
 Pro p < q a n < m procházíme větší pořadí m a počítáme n obrácením číslic m. Stejně jako v [průzkumu](mirror-patterns.md) stačí jeden směr, takže m smí končit nulou. Pokud obrácení menšího n dává větší m, nemohlo se zkrátit a opačný směr funguje také. Pro m < 2b je buď m jednociferné, nebo má tvar [1,d]. Při d > 0 nemůže být obrácené číslo menší, při d = 0 je n = 1 a prvočíslo 2 nemůže vytvořit dvojici s větším zrcadlem. Proto stačí b ≤ π(meze)/2. Dvě různá prvočísla musejí mít obrácené číslice a s pořadími tvořit čtyři různá čísla. Součin nesmí odpovídat žádnému pořadí.
 
@@ -71,11 +73,11 @@ Při nastavení 12 vláken v tray [plánovač](../src/SheldonMirror/SearchSchedu
 
 | Vlákna | Úkol |
 |---:|---|
-| 8 | Přednost do 100 miliard. V této skupině se vybírá nejméně obsazená úloha, pak nižší horní mez a vyšší skóre. |
-| 3 | Nejvyšší skóre v celé dostupné frontě až do 10¹⁸. |
-| 1 | Zrcadla bez součinu do miliardy. Po dokončení se připojí k nejmenším pásmům. |
+| 4 | Přednost do 100 miliard. V této skupině se vybírá nejméně obsazená úloha, pak nižší horní mez a vyšší skóre. |
+| 2 | Nejvyšší skóre v celé dostupné frontě až do 10¹⁸. |
+| 6 | Zrcadla bez součinu do 100 miliard. Po dokončení se připojí k nejmenším pásmům. |
 
-Pásma plánu končí těsně před mocninou deseti. Hodnota 100 miliard sama není prvočíslem. Obě skupiny hlavního hledání sdílejí jednu frontu částí úloh. Každou část v daném okamžiku vlastní nejvýše jedno vlákno. Pokud už v menších pásmech není volná část, další vlákno si vezme práci z vyšších pásem. Při shodné prioritě má přednost déle čekající úloha. Po změně počtu vláken zůstává pro průchod bez součinu jedno vlákno, jsou-li alespoň dvě. Ze zbývajících vláken se přibližně 3/11 vyhradí pro skóre, zbytek pro menší pásma. Při jediném vlákně dostávají v hlavním plánu přednost menší pásma.
+Pásma plánu končí těsně před mocninou deseti. Hodnota 100 miliard sama není prvočíslem. Obě skupiny hlavního hledání sdílejí jednu frontu částí úloh. Každou část v daném okamžiku vlastní nejvýše jedno vlákno. Pokud už v menších pásmech není volná část, další vlákno si vezme práci z vyšších pásem. Při shodné prioritě má přednost déle čekající úloha. Při změně počtu vláken se zachová pozice každé části průchodu bez součinu. Ze zbývajících vláken se přibližně 3/11 vyhradí pro skóre, zbytek pro menší pásma. Při jediném vlákně dostávají v hlavním plánu přednost menší pásma.
 
 V search.log je po startu zapsáno rozdělení pod označením schedule a první výběr každého hlavního vlákna pod worker. Počet přidělení úlohy jednotlivým skupinám ukazují položky small_slices a score_slices v uložených statistikách. Formát zbývajících oblastí i pozice zrcadel bez součinu zůstávají stejné.
 

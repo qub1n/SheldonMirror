@@ -170,10 +170,10 @@ public sealed class Ledger : IDisposable
             row == null ? null : Parse<SweepCursor>(row[0]), row?[2] == "1");
     }
 
-    void SweepSlice(CancellationToken token)
+    void SweepSlice(CancellationToken token, int parallelism = 1)
     {
         bool importing = !sweep!.ReferencesChecked;
-        var found = sweep.Advance(TimeSpan.FromMilliseconds(300), token);
+        var found = sweep.Advance(TimeSpan.FromMilliseconds(300), token, parallelism);
         string data = Json(sweep.Cursor);
         lock (gate)
         {
@@ -244,13 +244,21 @@ public sealed class Ledger : IDisposable
                 foreach (var part in WorkPartition.Divide(boxes, capacity)) Register(root, part);
             }
             if (sweep == null) BeginSweep();
+            using var swept = new ManualResetEventSlim();
             void Worker(int worker)
             {
-                bool dedicated = split.Mirrors != 0 && worker == threads - 1;
+                bool dedicated = worker >= threads - split.Mirrors;
                 if (dedicated)
                 {
-                    while (!token.IsCancellationRequested && !sweep!.Finished) SweepSlice(token);
-                    // Reuse the slot for the smallest remaining roots once the sweep ends.
+                    // The coordinator participates in Parallel.For. Reserve its other
+                    // CPU slots until the sweep finishes, then reuse all of them.
+                    if (worker == threads - 1)
+                    {
+                        while (!token.IsCancellationRequested && !sweep!.Finished)
+                            SweepSlice(token, split.Mirrors);
+                        swept.Set();
+                    }
+                    else swept.Wait(token);
                 }
                 bool smallest = worker < split.Small || dedicated;
                 bool firstClaim = true;

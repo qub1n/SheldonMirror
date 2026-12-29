@@ -47,7 +47,7 @@ public sealed partial class MirrorSweep
 {
     PrimeTile? larger, smaller;
 
-    void TileStep(List<Candidate> found)
+    void TileStep(List<Candidate> found, int workers, TimeSpan duration, CancellationToken token)
     {
         var c = Cursor;
         long width = c.Width;
@@ -61,13 +61,13 @@ public sealed partial class MirrorSweep
         smaller ??= new(c.Low, Min(c.Done, c.Low + width), c.Before);
         if (!smaller.Ready) { smaller.Extend(composite); return; }
 
-        long b = c.Base, m = Max(Max(c.Rank, larger.First), 2*b);
+        long b = c.Base;
         long top = larger.Last;
         // m < 2b implies either reverse(m) >= m or n=1, p=2 <= b.
         if (b > top/2 || larger.First > top || smaller.First > smaller.Last)
         {
             if (smaller != larger)
-                Cursor = c with { Low = smaller.High, Before = smaller.Last, Base = 2, Rank = 1 };
+                Cursor = c with { Low = smaller.High, Before = smaller.Last, Base = 2, Rank = 1, Lanes = null };
             else
             {
                 long done = larger.High;
@@ -79,6 +79,14 @@ public sealed partial class MirrorSweep
             return;
         }
 
+        Scan(found, top, workers, duration, token);
+    }
+
+    SweepLane TileChunk(SweepLane lane, int stride, List<Candidate> found)
+    {
+        long b = lane.Base, m = Max(Max(lane.Rank, larger!.First), 2*b);
+        long top = larger.Last;
+        var small = smaller!;
         // For each prefix h of m=h*b+d, n=d*w+v, where w=b^digits(h)
         // and v=reverse(h). Intersect the interval of d with this p tile.
         // n<m is automatic for d below the leading digit; check ties exactly.
@@ -92,23 +100,23 @@ public sealed partial class MirrorSweep
                 v = 0; w = 1;
                 for (long x = h; x > 0; x /= b) { v = v*b+x%b; w *= b; }
             }
-            long first = Max(m-start, (smaller.First-v+w-1)/w);
-            long last = Min(Min(top-start, start/w), (smaller.Last-v)/w);
+            long first = Max(m-start, (small.First-v+w-1)/w);
+            long last = Min(Min(top-start, start/w), (small.Last-v)/w);
             // Truncation toward zero would include d=0 when v exceeds Last.
-            if (v > smaller.Last) last = -1;
+            if (v > small.Last) last = -1;
             budget--;
             for (long d = first; d <= last; d++)
             {
                 long n = d*w+v, rank = start+d;
                 if (n >= rank) break;
-                if (budget-- <= 0) { Cursor = c with { Rank = rank }; return; }
-                long p = smaller.At(n), q = larger.At(rank);
+                if (budget-- <= 0) return new(b, rank);
+                long p = small.At(n), q = larger.At(rank);
                 if (p <= b || (q-p)%(b-1) != 0 || Rev(p,b) != q) continue;
                 Candidate hit = new(b,p,q,n,rank);
                 if (Qualifies(hit)) found.Add(hit);
             }
             m = start+b;
         }
-        Cursor = m > top ? c with { Base = b+1, Rank = 1 } : c with { Rank = m };
+        return m > top ? new(b+stride, 1) : new(b, m);
     }
 }
