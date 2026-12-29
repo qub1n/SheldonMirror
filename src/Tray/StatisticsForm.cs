@@ -15,7 +15,11 @@ internal sealed class StatisticsForm : Form
     readonly CheckBox all = new() { Text = "Všechny úlohy", AutoSize = true, Anchor = AnchorStyles.Right };
     readonly Button older = new() { Text = "Další ›", AutoSize = true, FlatStyle = FlatStyle.System };
     readonly Button newer = new() { Text = "‹ Předchozí", AutoSize = true, FlatStyle = FlatStyle.System };
-    readonly Grid jobs = new(), hits = new();
+    readonly Grid jobs = new(), hits = new(), mirrors = new();
+    readonly TabPage strictTab = new("Sheldonovi kandidáti"), mirrorTab = new("Zrcadla bez součinu");
+    readonly Label mirrorProgress = TextLabel("", 9.5f);
+    readonly CheckBox closest = new() { Text = "Nejmenší odchylka první", AutoSize = true, Anchor = AnchorStyles.Right };
+    readonly CheckBox radix = new() { Text = "Číslice v základu b", AutoSize = true, Anchor = AnchorStyles.Right };
     readonly System.Windows.Forms.Timer timer = new() { Interval = 2000 };
     readonly RateWindow rates = new();
     readonly string database;
@@ -114,7 +118,7 @@ internal sealed class StatisticsForm : Form
         Font = new Font("Segoe UI", 9.5f);
         BackColor = Paper; ForeColor = Ink;
         ClientSize = new Size(1110, 822); MinimumSize = new Size(820, 610);
-        var layout = MakeLayout(1, 56, 110, 40, -69, 32, 42, -31, 38);
+        var layout = MakeLayout(1, 56, 110, 40, -60, 30, -40, 32);
         Controls.Add(layout);
         var head = MakeLayout(2, -100);
         head.BackColor = Ink; head.Padding = new Padding(20, 0, 20, 0);
@@ -161,11 +165,39 @@ internal sealed class StatisticsForm : Form
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bottom.Controls.Add(hitsTitle, 0, 0); bottom.Controls.Add(newer, 1, 0); bottom.Controls.Add(older, 2, 0);
-        layout.Controls.Add(bottom, 0, 5);
+        var tabs = new TabControl { Dock = DockStyle.Fill, Margin = new Padding(20, 0, 20, 0) };
+        tabs.TabPages.AddRange([strictTab, mirrorTab]);
+        layout.Controls.Add(tabs, 0, 5);
+        var strictPanel = MakeLayout(1, 34, -100);
+        strictTab.Controls.Add(strictPanel);
+        strictPanel.Controls.Add(bottom, 0, 0);
+        bottom.Padding = new Padding(7, 0, 4, 0);
+        hits.Margin = Padding.Empty;
         hits.Add("Výsledek", 132, false);
         foreach (string h in new[] { "b", "p", "q", "n", "m", "π(p)", "π(q)" }) hits.Add(h, 93);
-        layout.Controls.Add(hits, 0, 6);
-        layout.Controls.Add(footer, 0, 7);
+        strictPanel.Controls.Add(hits, 0, 1);
+        var mirrorPanel = MakeLayout(1, 34, -100);
+        mirrorTab.Controls.Add(mirrorPanel);
+        var bar = MakeLayout(3, -100);
+        bar.Padding = new Padding(7, 0, 4, 0);
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.Controls.Add(mirrorProgress, 0, 0);
+        bar.Controls.Add(closest, 1, 0);
+        bar.Controls.Add(radix, 2, 0);
+        mirrorPanel.Controls.Add(bar, 0, 0);
+        mirrors.Add("b", 76);
+        foreach (var name in new[] { "p", "q", "π(p)", "π(q)" }) mirrors.Add(name, 116);
+        mirrors.Add("Součin", 98);
+        mirrors.Add("Rozdíl", 100);
+        mirrors.Add("Odchylka", 97);
+        mirrors.Columns[6].ToolTipText = "Součin minus pořadí s menší relativní odchylkou";
+        mirrors.Columns[7].ToolTipText = "Nejmenší absolutní rozdíl dělený příslušným pořadím v procentech";
+        closest.CheckedChanged += (_, _) => { if (snapshot != null) RenderMirrors(snapshot); };
+        mirrorPanel.Controls.Add(mirrors, 0, 1);
+        radix.CheckedChanged += (_, _) => { if (snapshot != null) RenderMirrors(snapshot); };
+        layout.Controls.Add(footer, 0, 6);
         all.CheckedChanged += (_, _) => { if (snapshot != null) Render(snapshot, running); };
         older.Click += async (_, _) => { if (!reading) { page++; await RefreshAsync(); } };
         newer.Click += async (_, _) => { if (!reading && page > 0) { page--; await RefreshAsync(); } };
@@ -251,15 +283,56 @@ internal sealed class StatisticsForm : Form
         _ => s
     };
 
+    void RenderMirrors(Snapshot data)
+    {
+        mirrorTab.Text = $"Zrcadla bez součinu  ({N(data.Mirrors.Count)})";
+        mirrorProgress.Text = data.SweepTarget == 0 ? "Čekám na první průchod" :
+            data.SweepDone == data.SweepTarget ? $"Dokončeno do {N(data.SweepDone)}" :
+            $"Hotovo do {N(data.SweepDone)}   ·   Další mez {N(data.SweepTarget)}   ·   Základ {N(data.SweepBase)}";
+        var rows = new List<string[]>();
+        var pairs = data.Mirrors.Select(h =>
+        {
+            long product = 1;
+            for (long x = h.P; x > 0; x /= h.B) product *= x % h.B;
+            double a = Math.Abs(product - h.N) / (double)h.N, b = Math.Abs(product - h.M) / (double)h.M;
+            return (h, product, rank: a <= b ? h.N : h.M, error: Math.Min(a, b));
+        });
+        if (closest.Checked) pairs = pairs.OrderBy(x => x.error);
+        var ordered = pairs.ToList();
+        foreach (var (h, product, near, error) in ordered)
+        {
+            string Format(long x)
+            {
+                if (!radix.Checked) return N(x);
+                Stack<long> digits = new();
+                while (x > 0) { digits.Push(x % h.B); x /= h.B; }
+                return "[" + string.Join(", ", digits) + "]";
+            }
+            rows.Add([N(h.B), Format(h.P), Format(h.Q), Format(h.N), Format(h.M), N(product), N(product - near),
+                error < 0.00005 ? "< 0,01 %" : error.ToString("P2", Czech)]);
+        }
+        mirrors.UpdateRows(rows);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var (h, _, rank, _) = ordered[i];
+            mirrors[0, i].ToolTipText = h.Evidence;
+            mirrors[4, i].ToolTipText = h.M % h.B == 0 ? "Pořadí se obrací jen od q k p kvůli koncové nule." : "Obousměrné zrcadlení pořadí";
+            mirrors[6, i].ToolTipText = $"Součin minus {(rank == h.N ? "π(p)" : "π(q)")} = součin − {N(rank)}. Vždy desítkově.";
+            mirrors[6, i].Style.ForeColor = Accent;
+        }
+    }
+
     internal void Render(Snapshot data, bool live)
     {
+        RenderMirrors(data);
+        strictTab.Text = $"Kandidáti se součinem  ({N(data.HitCount)})";
         snapshot = data; running = live; page = data.Page;
         var active = data.Jobs.Where(j => j.State == "running" && live).ToList();
         var done = data.Jobs.Count(j => j.State == "completed");
         int total = data.Jobs.Count;
         bool complete = done == total && total > 0;
         int workers = WorkerSetting.Read(1);
-        status.Text = $"{(complete ? "Dokončeno" : live ? "●  Běží" : "Pozastaveno")}    ·    Vlákna {workers}    ·    {DateTime.Now:HH:mm:ss}";
+        status.Text = $"{(complete && data.SweepDone == data.SweepTarget ? "Dokončeno" : live ? "●  Běží" : "Pozastaveno")}    ·    Vlákna {workers}    ·    {DateTime.Now:HH:mm:ss}";
         values[0].Text = $"{done} / {total}";
         hints[0].Text = $"Běží {active.Count}   ·   Čeká {data.Jobs.Count(j => j.State == "pending")}   ·   Chyby {data.Jobs.Count(j => j.State == "error")}";
         values[1].Text = N(data.Boxes);
@@ -305,6 +378,6 @@ internal sealed class StatisticsForm : Form
             hits[0, i].ToolTipText = h.Evidence;
             hits[0, i].Style.ForeColor = h.State == "confirmed" ? Accent : h.State == "unresolved" ? Color.DarkOrange : Muted;
         }
-        footer.Text = complete ? "Všechny úlohy byly dokončeny." : $"Celý plán do 10¹⁸ zatím nemá spolehlivý časový odhad.    •    Obnova každé 2 s    •    Řádek zkopírujete pomocí Ctrl+C";
+        footer.Text = complete ? "Hlavní plán se součinem byl dokončen." : $"Celý plán do 10¹⁸ zatím nemá spolehlivý časový odhad.    •    Obnova každé 2 s    •    Řádek zkopírujete pomocí Ctrl+C";
     }
 }

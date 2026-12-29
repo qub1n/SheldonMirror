@@ -22,6 +22,10 @@ internal record Hit(string State, long B, long P, long Q, long N, long M,
 internal record Snapshot(List<Job> Jobs, long Boxes, long Analytic, Dictionary<string, long> Counts,
     List<Hit> Hits, int Page, double? Speed = null)
 {
+    public List<Hit> Mirrors { get; init; } = [];
+    public long SweepDone { get; init; }
+    public long SweepTarget { get; init; }
+    public long SweepBase { get; init; }
     public const int PageSize = 100;
     public long HitCount => Counts.Values.Sum();
     static readonly JsonSerializerOptions Options = new() { NumberHandling = JsonNumberHandling.AllowReadingFromString };
@@ -90,8 +94,29 @@ internal record Snapshot(List<Job> Jobs, long Boxes, long Analytic, Dictionary<s
             while (r.Read())
                 hits.Add(new(r.GetString(0), r.GetInt64(1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4),
                     r.GetInt64(5), r.IsDBNull(6) ? null : r.GetInt64(6), r.IsDBNull(7) ? null : r.GetInt64(7), r.GetString(8)));
+        var snapshot = new Snapshot(jobs, boxes, analytic, counts, hits, page);
+        cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE name='mirrors'";
+        if ((long)cmd.ExecuteScalar()! > 0)
+        {
+            cmd.CommandText = "SELECT b,p,q,n,m,source FROM mirrors ORDER BY rowid DESC";
+            using (var r = cmd.ExecuteReader())
+                while (r.Read())
+                    snapshot.Mirrors.Add(new("mirror", r.GetInt64(0), r.GetInt64(1), r.GetInt64(2),
+                        r.GetInt64(3), r.GetInt64(4), null, null, r.GetString(5)));
+            cmd.CommandText = """
+                SELECT CAST(json_extract(position,'$.Done') AS INTEGER),
+                       CAST(json_extract(position,'$.Target') AS INTEGER),
+                       CAST(json_extract(position,'$.Base') AS INTEGER)
+                FROM mirror_progress WHERE id=1
+                """;
+            using var progress = cmd.ExecuteReader();
+            if (progress.Read()) snapshot = snapshot with
+            {
+                SweepDone = progress.GetInt64(0), SweepTarget = progress.GetInt64(1), SweepBase = progress.GetInt64(2)
+            };
+        }
         tx.Commit();
-        return new(jobs, boxes, analytic, counts, hits, page);
+        return snapshot;
     }
 }
 

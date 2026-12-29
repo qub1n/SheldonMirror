@@ -37,6 +37,16 @@ class CheckTray
         form.Opacity = 0; form.ShowInTaskbar = false; form.Show();
         _ = form.Handle;
         form.Render(s, true);
+        if (args.Contains("--mirrors"))
+        {
+            Check(s.Mirrors.Count > 0 && s.Mirrors.All(h => h.P < h.Q && h.N < h.M));
+            var tabs = form.Controls[0].Controls.OfType<TabControl>().Single();
+            tabs.SelectedIndex = 1;
+            Check(tabs.SelectedTab!.Text.Contains("bez součinu"));
+            foreach (var box in tabs.SelectedTab.Controls[0].Controls[0].Controls.OfType<CheckBox>()) box.Checked = true;
+            var grid = tabs.SelectedTab.Controls[0].Controls.OfType<DataGridView>().Single();
+            Check(grid.RowCount == s.Mirrors.Count && grid[1, 0].Value!.ToString()!.StartsWith("["));
+        }
         form.PerformLayout();
         using var image = new Bitmap(form.Width, form.Height);
         form.DrawToBitmap(image, form.ClientRectangle with { Size = form.Size });

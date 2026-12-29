@@ -8,6 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../data/mirror-k2-400m.csv" LogicalName="k2.csv" />
+    <EmbeddedResource Include="../../data/mirrors-100m.csv" LogicalName="all.csv" />
     <Compile Include="../WorkerSetting.cs" Link="WorkerSetting.cs" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.9" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />

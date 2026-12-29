@@ -33,6 +33,7 @@ if (args.Contains("--scores"))
         Console.WriteLine($"{b.Axes[0]} {BasePriority.Best(b.Axes[0])} {t.Elapsed}");
     return;
 }
+MirrorTests.Run();
 ScoreTests.Run();
 RankDigitTests.Run();
 var rnd = new Random(7037);

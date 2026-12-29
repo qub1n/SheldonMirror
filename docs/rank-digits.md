@@ -93,3 +93,15 @@ Dva samostatně spuštěné procesy Release na stejném počítači, po jednom v
 Samostatný test obou větví ve stejném procesu porovnal i množiny výsledků. Zahřátá cache má velký vliv, proto je pro poměr časů použito měření s novými procesy. Do milionu u K=3 ubylo boxů z 793 058 na 419 762, u K=4 z 387 398 na 269 860. U některých vyšších délek stála dodatečná aritmetika více času než ušetřené dělení. Tato čísla nelze extrapolovat na celý plán.
 
 Přepínače testovacího programu jsou `--rank-original`, `--rank-cold`, `--rank-benchmark`, `--rank-general` a `--primecount`. Změna metody na `rank-density-1` zachovává formát plánu `box-1` a jeho zásobníky.
+
+## Jak určit základ přímo ze součinu
+
+Označme P(t) t-té prvočíslo. Pro kladné číslice a,c a prvočíslo p = ab+c je π(p) = ac ekvivalentní rovnosti p = P(ac). Jediný možný základ je tedy
+
+$$b = \frac{P(ac)-c}{a}.$$
+
+Výsledek musí být celé číslo větší než obě číslice. Tím je splněna součinová podmínka pro p, avšak prvočíselnost q a zrcadlení pořadí vyžadují zvláštní ověření. Například P(21) = 73 dává pro číslice 7 a 3 základ 10. U libovolné pevné posloupnosti kladných číslic délky alespoň dvě je hodnota zápisu přísně rostoucím polynomem v b. Proto i tam existuje nejvýše jeden základ pro daný součin a uspořádání číslic. Výpočet P(t) může být sám nákladný.
+
+Je-li známo pořadí n, musí navíc n mod b = ac mod b. Když také |n−ac| < b, jde společně o postačující test rovnosti, protože jediný násobek b v otevřeném intervalu (−b,b) je nula. Ve [111 dvojciferných případech](../data/mirror-k2-400m.csv) splnila kongruenci z 222 orientací pouze 73 v základu 10. Ve víceciferných případech se objevují i falešné shody.
+
+Ve sjednocení obou průzkumů po odstranění duplicit a plného řešení je 123 dvojic. Nejmenší relativní odchylka součinu od skutečného pořadí je 450 964 / 16 063 609, tedy přibližně 2,81 % pro 296 316 973 v základu 17 366. Pouze tři ze 246 orientací mají odchylku do 10 %. Jde o popis omezeného vzorku, nikoli odhad pravděpodobnosti dalšího řešení.

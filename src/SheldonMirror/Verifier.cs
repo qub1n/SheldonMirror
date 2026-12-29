@@ -47,7 +47,17 @@ public sealed class Verifier(CancellationToken cancel)
                 Reverse(p, b) != q || Product(p, b) != n || Reverse(n, b) != m ||
                 new[] { p, q, n, m }.Distinct().Count() != 4) return new("rejected", null, null, "digits/primes");
             a = Count(p);
-            if (a != n) return new("rejected", a, null, backend);
+            if (a != n)
+            {
+                // A failed product does not imply a failed mirror. Only pay
+                // for a second prime count if the reversed rank could fit.
+                var (lo, hi) = Bounds.Rank(q);
+                var other = Reverse(a.Value, b);
+                if (p < q) while (other < lo) other *= b;
+                if (other >= lo && other <= hi)
+                    d = Count(q);
+                return new("rejected", a, d, backend);
+            }
             d = Count(q);
             if (d != m) return new("rejected", a, d, backend);
             if (c == new Candidate(10, 73, 37, 21, 12)) return new("control", a, d, backend);

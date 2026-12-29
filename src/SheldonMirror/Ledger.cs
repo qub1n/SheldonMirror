@@ -7,7 +7,7 @@ using System.Text;
 public sealed class Ledger : IDisposable
 {
     const string Version = "box-1";
-    const string Engine = "base-score-1";
+    const string Engine = "mirror-sweep-1";
     readonly SqliteConnection db;
     readonly string folder;
     readonly Lock gate = new();
@@ -42,6 +42,8 @@ public sealed class Ledger : IDisposable
             CREATE TABLE IF NOT EXISTS config(version TEXT,lim INTEGER,created TEXT);
             CREATE TABLE IF NOT EXISTS upgrades(engine TEXT PRIMARY KEY,utc TEXT,oldCoverage TEXT);
             CREATE TABLE IF NOT EXISTS roots(id TEXT PRIMARY KEY,root TEXT,stack TEXT,state TEXT,stats TEXT,checksum TEXT);
+            CREATE TABLE IF NOT EXISTS mirrors(b INTEGER,p INTEGER,q INTEGER,n INTEGER,m INTEGER,source TEXT,PRIMARY KEY(b,p,q));
+            CREATE TABLE IF NOT EXISTS mirror_progress(id INTEGER PRIMARY KEY, position TEXT, checksum TEXT, refs INTEGER);
             CREATE TABLE IF NOT EXISTS hits(root TEXT,b INTEGER,p INTEGER,q INTEGER,n INTEGER,m INTEGER,
                 state TEXT,piP INTEGER,piQ INTEGER,backend TEXT,PRIMARY KEY(b,p,q,n,m));
             """);
@@ -153,8 +155,42 @@ public sealed class Ledger : IDisposable
         }
     }
 
+    void Mirror(Candidate c, string source)
+    {
+        using var insert = Command("INSERT OR IGNORE INTO mirrors VALUES(@0,@1,@2,@3,@4,@5)", c.B, c.P, c.Q, c.N, c.M, source);
+        if (insert.ExecuteNonQuery() == 1) Log($"mirror-only {c} source={source}");
+    }
+
+    MirrorSweep? sweep;
+    void BeginSweep()
+    {
+        var row = Rows("SELECT position,checksum,refs FROM mirror_progress WHERE id=1").SingleOrDefault();
+        if (row != null && Hash(row[0]) != row[1]) throw new InvalidDataException("Mirror cursor checksum mismatch");
+        sweep = new(long.Parse(Rows("SELECT lim FROM config").Single()[0]),
+            row == null ? null : Parse<SweepCursor>(row[0]), row?[2] == "1");
+    }
+
+    void SweepSlice(CancellationToken token)
+    {
+        bool importing = !sweep!.ReferencesChecked;
+        var found = sweep.Advance(TimeSpan.FromMilliseconds(300), token);
+        string data = Json(sweep.Cursor);
+        lock (gate)
+        {
+            using var tx = db.BeginTransaction();
+            foreach (var hit in found) Mirror(hit, importing && hit.Q <= 400000000 ? "survey + sieve" : "sieve");
+            Exec("INSERT OR REPLACE INTO mirror_progress VALUES(1,@0,@1,@2)", data, Hash(data), sweep.ReferencesChecked ? 1 : 0);
+            tx.Commit();
+        }
+    }
+
     void Save(string id, Candidate c, Evidence e)
     {
+        if (e.PiP is long a && e.PiQ is long d)
+        {
+            Candidate actual = c.P < c.Q ? c with { N = a, M = d } : new(c.B, c.Q, c.P, d, a);
+            if (MirrorSweep.Qualifies(actual)) Mirror(actual, e.Backend);
+        }
         Exec("INSERT OR REPLACE INTO hits VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@8,@9)",
              id, c.B, c.P, c.Q, c.N, c.M, e.State, e.PiP, e.PiQ, e.Backend);
     }
@@ -193,16 +229,23 @@ public sealed class Ledger : IDisposable
                 var work = new ScoredWork(Parse<List<Box>>(row[1]));
                 queue.Enqueue((row[0], work, Parse<Dictionary<string, long>>(row[3])), (-work.Next.Score, sequence++));
             }
+            if (sweep == null) BeginSweep();
             Parallel.For(0, threads, new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = token }, worker =>
             {
                 while (!token.IsCancellationRequested)
                 {
+                    bool scanning = worker == 0 && !sweep!.Finished;
+                    if (scanning) SweepSlice(token);
                     string id;
                     ScoredWork work;
                     Dictionary<string, long> stats;
                     lock (gate)
                     {
-                        if (queue.Count == 0) return;
+                        if (queue.Count == 0)
+                        {
+                            if (scanning) continue;
+                            return;
+                        }
                         (id, work, stats) = queue.Dequeue();
                         Exec("UPDATE roots SET state='running' WHERE id=@0", id);
                     }
@@ -293,6 +336,9 @@ public sealed class Ledger : IDisposable
             stats = Parse<Dictionary<string, long>>(r[4]),
             checksum = r[5]
         })));
+        if (Rows("SELECT name FROM sqlite_master WHERE name='mirrors'").Count > 0)
+            Write("mirrors.csv", "b,p,q,n,m,source" + Environment.NewLine +
+                string.Join(Environment.NewLine, Rows("SELECT * FROM mirrors ORDER BY b,p").Select(r => string.Join(",", r))));
         foreach (string name in new[] { "solutions", "unresolved", "analytic-candidates" })
         {
             var lines = new List<string> { "b,p,q,n,m,k,orientation,state,pi_p,pi_q,backend,root" };
