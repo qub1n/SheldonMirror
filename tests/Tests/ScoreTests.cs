@@ -18,8 +18,39 @@ public static class ScoreTests
         return n > 1 ? s * n / (n - 1) : s;
     }
 
+    static void Schedule()
+    {
+        Check(SearchSchedule.Split(12) == (8, 3, 1));
+        for (int threads = 1; threads <= 128; threads++)
+        {
+            var (small, score, mirrors) = SearchSchedule.Split(threads);
+            Check(small > 0 && score >= 0 && small + score + mirrors == threads);
+            Check(mirrors == (threads == 1 ? 0 : 1));
+        }
+        var queue = new SearchSchedule();
+        SearchSchedule.Job Job(string id, long upper, long b) =>
+            new(id, upper, new ScoredWork([new Box(17, upper, [new(b, b)], 2)]), new());
+        var high = Job("high", Numbers.Max, 29);
+        var low = Job("low", 9999999999, 6);
+        var edge = Job("edge", SearchSchedule.PriorityLimit, 7);
+        queue.Add(high);
+        queue.Add(edge);
+        queue.Add(low);
+        queue.Add(low with { Id = "other" });
+        Check(queue.Claim(true) == low);
+        queue.Add(low);
+        Check(queue.Claim(false) == high);
+        Check(queue.Claim(true)?.Id == "other");
+        Check(queue.Claim(true) == low);
+        Check(queue.Claim(true) == edge);
+        Check(queue.Claim(false) == null);
+        queue.Add(high);
+        Check(queue.Claim(true) == high);
+    }
+
     public static void Run()
     {
+        Schedule();
         for (int b = 2; b < 5000; b++)
             Check(Math.Abs(BasePriority.Value(b) - Direct(b)) < 1e-12);
         var rnd = new Random(73);

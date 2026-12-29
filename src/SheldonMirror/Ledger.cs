@@ -7,7 +7,7 @@ using System.Text;
 public sealed class Ledger : IDisposable
 {
     const string Version = "box-1";
-    const string Engine = "last-digit-1";
+    const string Engine = "small-first-residue-1";
     readonly SqliteConnection db;
     readonly string folder;
     readonly Lock gate = new();
@@ -220,39 +220,52 @@ public sealed class Ledger : IDisposable
             }
             Publish();
             foreach (var r in Rows("SELECT id FROM roots WHERE state='unresolved'")) Finish(r[0], "completed");
-            var queue = new PriorityQueue<(string Id, ScoredWork Work, Dictionary<string, long> Stats), (double, long)>();
-            long sequence = 0;
+            var queue = new SearchSchedule();
+            var split = SearchSchedule.Split(threads);
+            Log($"schedule small={split.Small} score={split.Score} mirrors={split.Mirrors} limit={SearchSchedule.PriorityLimit}");
             foreach (var row in Rows("SELECT id,stack,checksum,stats FROM roots WHERE state IN ('pending','error') ORDER BY rowid"))
             {
                 token.ThrowIfCancellationRequested();
                 if (Hash(row[1]) != row[2]) throw new IOException("Checkpoint checksum mismatch");
-                var work = new ScoredWork(Parse<List<Box>>(row[1]));
-                queue.Enqueue((row[0], work, Parse<Dictionary<string, long>>(row[3])), (-work.Next.Score, sequence++));
+                var boxes = Parse<List<Box>>(row[1]);
+                queue.Add(new(row[0], boxes[0].To, new ScoredWork(boxes), Parse<Dictionary<string, long>>(row[3])));
             }
             if (sweep == null) BeginSweep();
-            Parallel.For(0, threads, new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = token }, worker =>
+            void Worker(int worker)
             {
+                bool dedicated = split.Mirrors != 0 && worker == threads - 1;
+                if (dedicated)
+                {
+                    while (!token.IsCancellationRequested && !sweep!.Finished) SweepSlice(token);
+                    // Reuse the slot for the smallest remaining roots once the sweep ends.
+                }
+                bool smallest = worker < split.Small || dedicated;
+                bool firstClaim = true;
                 while (!token.IsCancellationRequested)
                 {
-                    bool scanning = worker == 0 && !sweep!.Finished;
+                    bool scanning = threads == 1 && !sweep!.Finished;
                     if (scanning) SweepSlice(token);
-                    string id;
-                    ScoredWork work;
-                    Dictionary<string, long> stats;
+                    SearchSchedule.Job? job;
                     lock (gate)
                     {
-                        if (queue.Count == 0)
+                        job = queue.Claim(smallest);
+                        if (job == null)
                         {
                             if (scanning) continue;
                             return;
                         }
-                        (id, work, stats) = queue.Dequeue();
-                        Exec("UPDATE roots SET state='running' WHERE id=@0", id);
+                        Exec("UPDATE roots SET state='running' WHERE id=@0", job.Id);
                     }
+                    var (id, upper, work, stats) = job;
                     try
                     {
-                        if (stats.TryAdd("score_started", 1) && work.Next.Base != 0)
-                            Log($"priority root={id[..10]} base={work.Next.Base} score={work.Next.Score:F6}");
+                        if (firstClaim)
+                        {
+                            Log($"worker={worker} policy={(smallest ? "small" : "score")} root={id[..10]} to={upper} base={work.Next.Base}");
+                            firstClaim = false;
+                        }
+                        string slices = smallest ? "small_slices" : "score_slices";
+                        stats[slices] = stats.GetValueOrDefault(slices) + 1;
                         var hits = new List<(Candidate, Evidence)>();
                         var verifier = new Verifier(token);
                         var solver = new Search(c => hits.Add((c, verifier.Verify(c)))) { Stats = stats };
@@ -285,7 +298,7 @@ public sealed class Ledger : IDisposable
                             if (yieldRoot)
                             {
                                 if (!work.Empty)
-                                    lock (gate) queue.Enqueue((id, work, stats), (-work.Next.Score, sequence++));
+                                    lock (gate) queue.Add(job);
                                 break;
                             }
                             token.ThrowIfCancellationRequested();
@@ -298,7 +311,17 @@ public sealed class Ledger : IDisposable
                         throw;
                     }
                 }
-            });
+            }
+
+            // Give each role a thread even when the thread pool is busy. Drain all
+            // workers before releasing the database or changing the CPU setting.
+            var workers = Enumerable.Range(0, threads).Select(index => Task.Factory.StartNew(() =>
+            {
+                try { Worker(index); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                catch { stop.Cancel(); throw; }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+            Task.WhenAll(workers).GetAwaiter().GetResult();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally

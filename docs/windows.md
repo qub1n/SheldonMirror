@@ -45,13 +45,13 @@ Pro aktualizaci samotné ikony bez zastavení služby použijte `powershell.exe 
 
 Instalační účet může přímo měnit soubor threads.txt v datovém adresáři. Služba načítá nastavení po 750 ms. Při změně uloží rozpracované úlohy a znovu rozdělí práci. V logu se objeví stop a start výpočtu. Proces služby zůstává spuštěný. Při vypnuté službě se nastavení uplatní při příštím spuštění.
 
-Pro aktualizaci samotného výpočetního jádra lze spustit [Aktualizovat.cmd](../windows/Aktualizovat.cmd) a potvrdit výzvu správce. Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda last-digit-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
+Pro aktualizaci samotného výpočetního jádra lze spustit [Aktualizovat.cmd](../windows/Aktualizovat.cmd) a potvrdit výzvu správce. Při aktualizaci instalátor zastaví službu, uloží databázi včetně případného WAL do podsložky backup-* a porovná kontrolní součty souborů. Verze plánu box-1 i identifikátory kořenů zůstávají stejné. Výpočetní metoda small-first-residue-1 před obnovením ověří manifest kořenů, stavy a kontrolní součty zbývajících oblastí. V tabulce upgrades zaznamená výchozí stav. Dříve dokončené oblasti zůstávají uzavřené.
 
 ### Zrcadla bez součinu
 
 Ve statistikách je pod hlavním plánem samostatná záložka **Zrcadla bez součinu**. Sloupce p a q jsou prvočísla, π(p) a π(q) jejich skutečná pořadí. Přepínač **Číslice v základu b** zobrazí tyto čtyři sloupce jako seznamy hodnot číslic. Základ, součin a rozdíl zůstávají desítkové. Odchylka je menší z hodnot |součin − pořadí| / pořadí pro obě prvočísla. Rozdíl používá stejné pořadí a zachovává znaménko. Přepínač **Nejmenší odchylka první** seřadí dvojice vzestupně. Vysvětlení koncové nuly je v nápovědě u π(q).
 
-[Samostatný průchod](../src/SheldonMirror/MirrorSweep.cs) postupuje po pásmech do 100 tisíc, milionu, 10 milionů, 100 milionů a miliardy, nejvýše po mez zvoleného plánu. Využívá zhruba 300 ms jednoho pracovního vlákna na každé dvě sekundy jeho hlavní práce. Při vyčerpání hlavní fronty může toto vlákno pokračovat souvisle. Další vlákno nevzniká. Síto se po restartu znovu vytvoří v paměti, pozice v průchodu se načte z databáze. Pro miliardu má pole prvočísel velikost 256 MiB.
+[Samostatný průchod](../src/SheldonMirror/MirrorSweep.cs) postupuje po pásmech do 100 tisíc, milionu, 10 milionů, 100 milionů a miliardy, nejvýše po mez zvoleného plánu. Při nejméně dvou vláknech má průchod vlastní vlákno v rámci nastaveného limitu. Při jediném vlákně se střídá přibližně 300 ms průchodu bez součinu se dvěma sekundami hlavního výpočtu. Síto se po restartu znovu vytvoří v paměti, pozice v průchodu se načte z databáze. Pro miliardu má pole prvočísel velikost 256 MiB.
 
 Pro p < q a n < m procházíme větší pořadí m a počítáme n obrácením číslic m. Stejně jako v [průzkumu](mirror-patterns.md) stačí jeden směr, takže m smí končit nulou. Pokud obrácení menšího n dává větší m, nemohlo se zkrátit a opačný směr funguje také. Pro m < 2b je buď m jednociferné, nebo má tvar [1,d]. Při d > 0 nemůže být obrácené číslo menší, při d = 0 je n = 1 a prvočíslo 2 nemůže vytvořit dvojici s větším zrcadlem. Proto stačí b ≤ π(meze)/2. Dvě různá prvočísla musejí mít obrácené číslice a s pořadími tvořit čtyři různá čísla. Součin nesmí odpovídat žádnému pořadí.
 
@@ -60,6 +60,20 @@ Služba ověřuje i jednotlivé příklady z obou starších průzkumů podle no
 ### Kontrola poslední číslice
 
 [Zkratka pro malé bloky](rank-digits.md#poslední-číslice-součinu) je aktivní pouze v hlavním hledání se součinem. Počty použití eviduje databáze ve statistikách úloh pod názvy `residue pairs` a `residue block`. Průchod bez součinové podmínky tento filtr nepoužívá.
+
+### Rozdělení práce a přednost rozsahů do 100 miliard
+
+Při nastavení 12 vláken v tray [plánovač](../src/SheldonMirror/SearchSchedule.cs) přiděluje práci takto.
+
+| Vlákna | Úkol |
+|---:|---|
+| 8 | Nejnižší nedokončené pásmo podle většího z prvočísel, přednost do 100 miliard. Při stejné horní mezi rozhoduje skóre. |
+| 3 | Nejvyšší skóre v celé dostupné frontě až do 10¹⁸. |
+| 1 | Zrcadla bez součinu do miliardy. Po dokončení se připojí k nejmenším pásmům. |
+
+Pásma plánu končí těsně před mocninou deseti. Hodnota 100 miliard sama není prvočíslem. Jakmile je v menších pásmech méně volných úloh než vláken, ostatní postupují do dalších pásem. Obě skupiny hlavního hledání sdílejí jednu frontu. Po dobu zpracování je úloha z fronty odebraná, takže ji nemůže dostat druhé vlákno. Při shodné prioritě má přednost déle čekající úloha. Po změně počtu vláken zůstává pro průchod bez součinu jedno vlákno, jsou-li alespoň dvě. Ze zbývajících vláken se přibližně 3/11 vyhradí pro skóre, zbytek pro menší pásma. Při jediném vlákně dostávají v hlavním plánu přednost menší pásma.
+
+V search.log je po startu zapsáno rozdělení pod označením schedule a první výběr každého hlavního vlákna pod worker. Počet přidělení úlohy jednotlivým skupinám ukazují položky small_slices a score_slices v uložených statistikách. Formát zbývajících oblastí i pozice zrcadel bez součinu zůstávají stejné.
 
 ### Přednost základů s vysokým skóre
 
