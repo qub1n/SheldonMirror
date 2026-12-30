@@ -8,6 +8,42 @@ public static class MirrorTests
         return tile;
     }
 
+    static void CheckRankBlocks()
+    {
+        // Check local indexing after a non-aligned rank offset, including a
+        // short final block and values on both sides of each half-open cut.
+        var tile = Tile(1_000_000, 1_100_007, 78498);
+        for (long n = tile.First; n <= tile.Last; n++)
+        {
+            long first = n - (n-tile.First)%1024;
+            var (low, high) = tile.RankBlock(n);
+            if (low != tile.At(first) ||
+                high != (first+1024 <= tile.Last ? tile.At(first+1024)-1 : tile.At(tile.Last)) ||
+                !tile.InRankBlock(n,tile.At(n)) || tile.InRankBlock(n,low-1) ||
+                tile.InRankBlock(n,high+1)) throw new Exception("rank block boundary");
+        }
+
+        // Exact hit in a shifted p tile. Resume an old cursor in the middle
+        // of a two-digit prefix and compare a fragmented pass to the old code.
+        var small = Tile(1_000_000, 3_000_000, 78498);
+        var large = Tile(48_000_000, 50_000_000, 2_888_144);
+        Candidate hit = new(9319,2828951,49335089,205336,2963464);
+        var reference = new List<Candidate>();
+        var actual = new List<Candidate>();
+        var lane = new SweepLane(hit.B,hit.M-7);
+        MirrorSweep.ScanTile(large,small,lane,6,reference,rankBlocks:false);
+        int resumes = 0;
+        while (lane.Base==hit.B)
+        {
+            var next = MirrorSweep.ScanTile(large,small,lane,6,actual,3);
+            if (next.Base==hit.B && next.Rank<=lane.Rank) throw new Exception("rank block cursor");
+            lane=next;
+            resumes++;
+        }
+        if (resumes<2 || !reference.Contains(hit) || !reference.SequenceEqual(actual))
+            throw new Exception("rank block resume");
+    }
+
     static void CheckBands()
     {
         // Compare visited results with independent rank enumeration. Force
@@ -75,6 +111,7 @@ public static class MirrorTests
 
     public static void Run()
     {
+        CheckRankBlocks();
         CheckBands();
         const int max = 10000;
         var expected = Oracle(max).ToHashSet();

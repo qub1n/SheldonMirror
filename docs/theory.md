@@ -162,3 +162,7 @@ Viz [Přímé odvození základu](two-digit-direct-search.md). Pro p=ab+c, q=cb+
 ## Aktualizace: úplná doména do 10^18 a eliminace e
 
 Viz [novou matematickou teorii](exhaustive-search-theory.md): eliminace e=ac−db, dva hladké reziduální pásy, přesný floor-sum enumerátor a návrh 4D celočíselné mřížky. Pro délky ≥3 přidán přesný digitový DP test obrácení rank intervalů a obecná bloková kongruence se smíšenými délkami. [Implementační zadání](search-application-spec.md) stanovuje certifikaci, celou doménu a akceptační testy; zatím není celé hledání provedeno.
+
+## Geometrie a součinová podmínka
+
+[Geometrické řešení pro zadané číslice](mirror-geometry.md) popisuje mřížku v rovině i ve čtyřech souřadnicích, komplexní kořeny, meze pro D − A a přesný výpočet nejvýše dvou součinových kandidátů ze tří vstupů. Značení je zde orientováno podle velikosti prvočísel. U desítkového příkladu tak součin patří většímu číslu 73.

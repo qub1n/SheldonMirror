@@ -39,7 +39,7 @@ internal static class BillionBands
                     {
                         var lane = new SweepLane(b,1);
                         do {
-                            lane = MirrorSweep.ScanTile(large,small,lane,1,found,bands:bands);
+                            lane = MirrorSweep.ScanTile(large,small,lane,1,found,bands:bands,rankBlocks:false);
                         } while (lane.Base==b);
                     }
                     timer.Stop();
@@ -62,7 +62,7 @@ internal static class BillionBands
                 {
                     var lane = new SweepLane(b,1);
                     do {
-                        lane = MirrorSweep.ScanTile(large,small,lane,1,found);
+                        lane = MirrorSweep.ScanTile(large,small,lane,1,found,rankBlocks:false);
                     } while (lane.Base==b);
                     while (times.Count < found.Count) times.Add(timer.ElapsedMilliseconds);
                 }

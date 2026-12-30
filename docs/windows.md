@@ -61,6 +61,8 @@ Služba ověřuje i jednotlivé příklady z obou starších průzkumů podle no
 
 Blokový průchod používá [přesný filtr podle krajních číslic](mirror-bands.md). U delších skupin pořadí přeskakuje binárním hledáním mezery mezi přípustnými hodnotami q. Checkpoint stále obsahuje skutečný základ a další pořadí k prověření. Pořadí základů se nemění.
 
+Když celé pásmo q leží pod b², průchod přes indexy využije [meze pro D − A](mirror-geometry.md). Nejprve zkontroluje obrácené číslo vůči hranicím bloku 1024 pořadí, potom teprve čte konkrétní prvočíslo. Stejné checkpointy platí pro oba postupy.
+
 Nad miliardou používá služba [blokové síto](../src/SheldonMirror/PrimeTile.cs). V paměti drží pro každé z obou prvočísel nejvýše jedno pásmo šířky miliarda. Každé pořadí je 64bitové, hodnota prvočísla je uložena jako posun vůči začátku pásma. Pro větší prvočíslo q se nejprve projde (1, 2] miliard, pak (2, 3] miliard a tak dále. Pro každé pásmo q se projdou všechna potřebná pásma p až do q. Číslo Done se zvýší teprve po jejich dokončení. V tray se proto může základ vracet k dvojce. Při obnově se znovu vytvoří síta pro aktuální pásma a naváže se uloženým základem a pořadím. Pole DoneRank a Before obsahují počty prvočísel po dolní hranice pásem q a p. Starý dokončený průchod do miliardy naváže od pořadí 50 847 535.
 
 Pro m = hb + d, kde h má t číslic, je n = d·b^t + rev(h). Omezíme d tak, aby n leželo v právě načteném pásmu a d nepřevyšovalo vedoucí číslici m. Větší d by dalo n > m. Při rovnosti rozhoduje přesné porovnání. Tím se vyhneme načítání celé tabulky prvočísel a zahrneme i d = 0.

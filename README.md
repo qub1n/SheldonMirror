@@ -38,6 +38,8 @@ Referenční řešení je $(73,37,21,12)$ při $b=10$. Cílem je **další** ře
 | Dokument | Obsah |
 |---|---|
 | [Přesné meze číslic](docs/rank-digits.md) | Protipříklad k zaokrouhlení, důkaz intervalových filtrů pro každou pozici a měření výkonu |
+| [Geometrie Sheldonových zrcadel](docs/mirror-geometry.md) | Komplexní rovina, diskriminant, součin, [interaktivní aplikace ke stažení](docs/mirror-geometry.html) a kontrola 350 dvojic |
+| [Znaménko qn − pm](docs/mirror-sign.md) | Důkaz pro oddělené dvojice, kontrola malých prvočísel a filtry podle indexu |
 | [Přeskakování skupin pořadí](docs/mirror-bands.md) | Důkaz filtru, vzorek 316 zrcadel a testy výkonu nad 1 a 5 miliardami |
 | [Vliv základu](docs/base-patterns.md) | 111 dvojciferných zrcadel do 400 milionů, četnosti podle velikosti a zbytků základu |
 | [Vzory v 80 zrcadlových dvojicích](docs/mirror-patterns.md) | Nezávislý výpočet do 100 milionů, předpověď číslice pořadí a kontrolní skupina |

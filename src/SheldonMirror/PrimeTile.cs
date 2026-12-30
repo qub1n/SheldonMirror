@@ -12,6 +12,10 @@ internal sealed class PrimeTile(long low, long high, long before)
     readonly long origin = low;
     long sieved = low;
     int count;
+    // Half-open value intervals for blocks of consecutive local ranks.
+    // Filled once before the tile is shared by the search lanes.
+    const int RankBits = 10;
+    int[] cuts = [];
     public long First => before + 1;
     public long Last => before + count;
     public long High => high;
@@ -21,6 +25,19 @@ internal sealed class PrimeTile(long low, long high, long before)
     {
         int i = (int)(rank - First);
         return origin + pages[i >> Bits][i & (Size - 1)];
+    }
+
+    internal (long Low, long High) RankBlock(long rank)
+    {
+        int block = (int)(rank-First) >> RankBits;
+        return (origin+cuts[block], origin+cuts[block+1]-1);
+    }
+
+    internal bool InRankBlock(long rank, long value)
+    {
+        int block = (int)(rank-First) >> RankBits;
+        long offset = value-origin;
+        return offset >= cuts[block] && offset < cuts[block+1];
     }
 
     // The caller knows that At(right) >= value.
@@ -54,6 +71,14 @@ internal sealed class PrimeTile(long low, long high, long before)
             count++;
         }
         sieved = end;
+        if (Ready && count > 0)
+        {
+            int blocks = ((count-1) >> RankBits)+1;
+            cuts = new int[blocks+1];
+            for (int i=0; i<blocks; i++)
+                cuts[i] = (int)(At(First+((long)i << RankBits))-origin);
+            cuts[blocks] = (int)(At(Last)-origin+1);
+        }
     }
 }
 
@@ -100,10 +125,14 @@ public sealed partial class MirrorSweep
         => ScanTile(larger!, smaller!, lane, stride, found);
 
     internal static SweepLane ScanTile(PrimeTile large, PrimeTile small, SweepLane lane,
-        int stride, List<Candidate> found, int budget = 32768, bool bands = true)
+        int stride, List<Candidate> found, int budget = 32768, bool bands = true, bool rankBlocks = true)
     {
         long b = lane.Base, m = Max(Max(lane.Rank, large.First), 2*b);
         long top = large.Last;
+        // m >= 2b and q < b² imply two digits for both q and m.
+        // The largest active b is at most pi(10^11)/2.
+        if (rankBlocks && bands && m <= top && b*b > large.High)
+            return ScanTwoDigits(large, small, b, m, stride, found, budget);
         long place = 0;
         // For each prefix h of m=h*b+d, n=d*w+v, where w=b^digits(h)
         // and v=reverse(h). Intersect the interval of d with this p tile.
@@ -169,5 +198,58 @@ public sealed partial class MirrorSweep
             m = start+b;
         }
         return m > top ? new(b+stride, 1) : new(b, m);
+    }
+
+    static SweepLane ScanTwoDigits(PrimeTile large, PrimeTile small, long b, long m,
+        int stride, List<Candidate> found, int budget)
+    {
+        long top = large.Last;
+        while (m <= top && budget > 0)
+        {
+            // m=eb+d, n=db+e, including d=0. Only d<e gives n<m.
+            long e=m/b, start=e*b;
+            long first=Max(m-start,(small.First-e+b-1)/b);
+            long last=Min(e-1,top-start);
+            budget--;
+            m=start+b;
+            if (e>small.Last) return new(b+stride,1);
+            last=Min(last,(small.Last-e)/b);
+            if (first>last) continue;
+
+            long lo=1, hi=b-1;
+            if (last-first>=12)
+            {
+                lo=Max(lo,small.RankBlock(first*b+e).Low/b);
+                hi=Min(small.RankBlock(last*b+e).High/b,large.At(start+last)/b-1);
+                if (lo>hi) continue;
+            }
+            long origin=0, end=-1, c=0;
+            for (long d=first; d<=last; d++)
+            {
+                long rank=start+d;
+                if (budget--<=0) return new(b,rank);
+                long q=large.At(rank);
+                if (q>end)
+                {
+                    c=q/b;
+                    origin=c*b;
+                    if (q>origin+hi) { origin+=b; c++; }
+                    end=origin+hi;
+                    if (q<origin+lo)
+                    {
+                        if (large.At(start+last)<origin+lo) break;
+                        d=large.LowerBound(rank+1,start+last,origin+lo)-start-1;
+                        continue;
+                    }
+                }
+                long n=d*b+e, p=(q-origin)*b+c;
+                // For fixed q,n,m, D-A decreases strictly with p. Testing
+                // its two endpoint bounds reduces to this interval comparison.
+                if (!small.InRankBlock(n,p) || small.At(n)!=p) continue;
+                Candidate hit=new(b,p,q,n,rank);
+                if (Qualifies(hit)) found.Add(hit);
+            }
+        }
+        return m>top ? new(b+stride,1) : new(b,m);
     }
 }
