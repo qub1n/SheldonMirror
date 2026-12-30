@@ -2,6 +2,12 @@ using System.Diagnostics;
 using static System.Math;
 using Hit = (long b,long p,long q,long n,long m);
 
+if (args.Length > 0 && args[0] == "--catalogue")
+{
+    Catalogue.Verify(args.Length == 2 ? args[1] : "primecount");
+    return;
+}
+
 if (args.Contains("--product-bench"))
 {
     ProductBenchmark.Run(args.ElementAtOrDefault(Array.IndexOf(args,"--product-bench")+1));

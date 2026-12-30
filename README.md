@@ -1,5 +1,11 @@
 # SheldonMirror
 
+## Ověřená zrcadla
+
+[Seznam dvojic v CSV](data/mirrors.csv) · [Počty, ověřování a pokusy s permutacemi](docs/mirror-results.md) · [Geometrie a hledání se součinem](docs/mirror-geometry.md)
+
+Do 10 miliard jsme ověřili **384 různých dvojic ve 383 základech** včetně kontrolní dvojice 37/73. Starší datové soubory zůstávají u příslušných experimentů kvůli reprodukovatelnosti.
+
 ## Spuštění ve Windows
 
 Vyhledávač v C# pro .NET 10 lze provozovat jako nízkoprioritní službu. [Instalace, ovládání, testy a popis pokrytí](docs/windows.md) · [Export stavu nainstalované služby](windows/Stav.cmd)
