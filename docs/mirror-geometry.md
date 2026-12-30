@@ -157,6 +157,23 @@ V rovině $(m,n)$ jde o sjednocení přímek $m=ac$ a $n=ac$. Ve čtyřech souř
 
 V obou směrech ještě ověřujeme meze číslic, různost čtyř hodnot, prvočíselnost a přesné indexy. V diagramu se oba směry počítají zvlášť. Pro zadané $q\le2\,000\,000$ provede prohlížeč přesný test sítem, větší příklady zůstanou v kalkulátoru kandidáty. To je jiná úloha než hledání všech zrcadel bez součinu.
 
+### Stačí zvolit základ a větší číslici
+
+Zvolme $b,c$ a označme $u=\pi(cb)$. Protože $q=cb+a$ je prvočíslo a $1\le a<c$, platí
+
+$$
+u+1\le m\le u+a\le u+c-1.
+$$
+
+Mezi $cb$ a $q$ přibylo alespoň jedno prvočíslo a nejvýše tolik, o kolik se obě čísla liší. Interval je kratší než $c$ i než $b$. Z toho pro **přesné** $u$ plynou nejvýše tři návrhy na $a$.
+
+1. Je-li $ac=m$, jediným možným násobkem $c$ je první násobek nad $u$. Dosadíme $a=\lfloor u/c\rfloor+1$ a ověříme horní mez. Pro $b=10,c=7$ je $\pi(70)=19$, tedy $a=3$. Vyjde $m=21$ a $n=12$.
+2. Je-li $ac=n$, je $ac\bmod b=e=\lfloor m/b\rfloor$. Interval pro $m$ protne nejvýše dva po sobě jdoucí podíly při dělení základem. Každý určuje nanejvýš jedno $a=e c^{-1}\bmod b$. Pokud $\gcd(c,b)>1$, číslo $p=ab+c>b$ nemůže být prvočíslem. Jinak inverze existuje. Pro stejný příklad je jediný podíl 2, tedy $a=6$. Součin 42 by po obrácení dal 24, ale $67$ je 19. prvočíslo, takže tato orientace nevyhovuje.
+
+[ProductBand](../src/SheldonMirror/ProductBand.cs) používá obě orientace ve společném stromu úloh. Jeho první číslice v uloženém pořadí patří vždy prvočíslu, jehož index má být součin. Při výpočtu přejde k uspořádání $p<q$. Levnější [výpočet ze zbytků](../src/SheldonMirror/LastDigit.cs) dostává přednost. Nová větev zpracuje nejvýše 48 dvojic $(b,c)$ na oblast. Zkusí nejprve dosavadní meze, při potřebě zpřesnění použije síto do $10^7$ nebo celočíselný obal $\pi(q)/q$. S obalem připustí až dvě hodnoty v každé orientaci. Je-li možností víc, předá celou oblast původnímu algoritmu ještě před odesláním prvního kandidáta. Meze 48 a dvě hodnoty řídí cenu výpočtu. Nemění pokrytí.
+
+Všechny návrhy podléhají stejnému ověření prvočísel a pořadí. Dokončení oblasti se řídí stavem společné fronty. Přesné $\pi(cb)$ ve velkých základech algoritmus pro každou číslici nepočítá. Otevřená ověření zůstávají evidována zvlášť.
+
 ### Spojitá relaxace bez součinu
 
 Po nahrazení $\pi$ funkcí $R$ eliminujeme $e$,
@@ -212,6 +229,19 @@ Kandidát $p^*=R_b(q)$ do těchto mezí padne právě když $L\le p^*\le H$. Tat
 
 Tato větev platí v blokovém průchodu, pokud $b^2$ převyšuje horní hranici aktuálního pásma. Protože $m\ge2b$ a $m<q<b^2$, jsou obě větší hodnoty dvojciferné. Platí $m=eb+d$, $n=db+e$ a $d<e$. Případ $d=0$ se zachovává. Části pokrývající hranici délek zpracuje původní algoritmus. Každý blok má jeden 32bitový posun a celá tabulka jednu koncovou zarážku. Po restartu se tabulka znovu vytvoří. Checkpoint nadále ukládá skutečný základ a další globální pořadí.
 
+### Přeskakování celých intervalů základů bez součinu
+
+Pro dvojici sít označme rozsahy globálních indexů $[N_0,N_1]$ a $[M_0,M_1]$. Jestliže aktuální základ $b$ splňuje $b^2>M_1$, pak pro každé budoucí $B\ge b$ s řešením platí $m=eB+d$, $n=dB+e$, $0\le d<e$ a $e\ge2$. Při $e=1$ by totiž $d=0$ a $p=2\le B$. Stačí podmínka na délku indexů, prvočísla mohou mít i více číslic.
+
+$$
+E=\lfloor M_1/b\rfloor,\quad
+D=\min(E-1,\lfloor(N_1-2)/b\rfloor).
+$$
+
+Odtud $e\le E$ a $d\le D$. Z $M_0\le E(B+1)-1$ plyne $B\ge\lfloor M_0/E\rfloor$. Pro $D>0$ máme také $B\ge\lceil(N_0-E)/D\rceil$. Pokud $D=0$, musíme připustit zkrácené obrácení $n=e$. Potom $r=\min(N_1,E)$ musí splňovat $r\ge N_0$ a $P_r>b$, kde $P_r$ je prvočíslo na pozici $r$. Konečně $m-n=(e-d)(B-1)\ge B-1$, takže $B\le M_1-N_0+1$.
+
+[BaseFloor](../src/SheldonMirror/PrimeTile.cs) zaokrouhluje skok na nejbližší přípustný základ ve stejné skupině. Při setrvání na původním základu zachová začaté pořadí. [Test](../tests/Tests/MirrorTests.cs) pro malé intervaly ověřuje přeskočené základy jak výčtem přípustných indexů, tak starým průchodem.
+
 ## 6. Kontrola a měření
 
 [Zmrazená data](../data/mirror-gap.csv) obsahují 349 zrcadel ze služby a kontrolu 37/73. Z toho 348 má $q\le8\cdot10^9$ a další dvě byla při exportu v rozpracovaném pásmu. Snímek neprokazuje úplnost. Program ověřil všech 700 pořadí opětovným průchodem síta, prvočíselnost, obrácení a obě meze pomocí celočíselných součinů. U všech 350 vyšlo $D-A$ uvnitř mezí, ve 346 případech byla už analytická dolní mez kladná. Rozsah hodnot byl 0,02056 až 1,27273, medián 0,97943. Imaginární část ležela mezi 0,00562 a 0,36574.
@@ -231,11 +261,24 @@ Starý režim volá stejný ScanTile s vypnutou specializací. Časy v ms zahrnu
 
 Poměry součtů jednovláknových časů jsou 1,81×, 2,75×, 2,16× a 2,11×. Krátká měření na zatíženém počítači obsahují šum. Jde o čas vybrané části dvojciferného průchodu bez vytvoření sít, nikoli o odhad celkové doby hledání do $10^{11}$. Zvlášť jsou [testovány](../tests/Tests/MirrorTests.cs) posunuté indexy, konce bloků, navázání od starého checkpointu a malá nezávislá orákula.
 
+### Měření skoků a součinové větve
+
+V následujícím měření je $q$ v intervalu $(9,9{,}3]$ miliardy, základy od 110 171 po $\lfloor M_1/2\rfloor$ s krokem 53. Časy jsou v ms na jednom vlákně bez sestavení sít. Oba průchody používají stejný filtr bloků pořadí. Kontroluje se celé pořadí výsledků včetně dvojice 1 030 843 991 a 9 267 043 021 v prvním řádku.
+
+| Interval pro p v miliardách | Volání bez skoků → se skoky | Bez skoků | Se skoky | Poměr součtů |
+|---|---:|---|---|---:|
+| (1, 1.1] | 4 003 614 → 267 881 | 265,22 a 162,86 | 242,29 a 131,38 | 1,15× |
+| (9, 9.3] | 4 003 614 → 244 719 | 151,11 a 149,51 | 112,21 a 112,95 | 1,34× |
+
+Samostatný součinový test používá čtyři pevné základy pro $10^{12}\le\max(p,q)<10^{13}$ a okolí 21 dřívějších analytických kandidátů. Po zahřátí byl medián čtyř běhů 41,61 ms původně a 42,21 ms s novou větví. Počet zpracovaných oblastí klesl z 9 309 na 8 681. Obě varianty vrátily shodně všech 21 kandidátů, které přesné ověření vyřazuje. Tento vzorek **neprokazuje časové zrychlení součinového hledání**. Zrychlení průchodu bez součinu se týká měřených výřezů.
+
 ### Reprodukce z kořene projektu
 
     dotnet run -c Release --project tests/Tests
     dotnet run -c Release --project experiments/MirrorBands -- --gap
     dotnet run -c Release --project experiments/MirrorBands -- --gaussian
     dotnet run -c Release --project experiments/MirrorBands -- --gap-bench
+    dotnet run -c Release --project experiments/MirrorBands -- --jump-bench
+    dotnet run -c Release --project experiments/MirrorBands -- --product-bench
 
 První experiment obnoví síta až do konce posledního zastoupeného miliardového pásma. Pro rychlou kontrolu bez obnovy sít lze použít volby --gap --analytic-only. Původní pokusy jsou popsány v [teorii znaménka](mirror-sign.md).

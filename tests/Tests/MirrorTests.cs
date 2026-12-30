@@ -44,6 +44,43 @@ public static class MirrorTests
             throw new Exception("rank block resume");
     }
 
+    static void CheckLastBase()
+    {
+        foreach (var large in new[] {Tile(0, 1_000_000, 0), Tile(1_000_000, 1_100_000, 78498)})
+        foreach (var small in new[] {Tile(0, 10_000, 0), Tile(10_000, 20_000, 1229), large})
+        {
+            bool skipped = false;
+            List<Candidate> hits = [];
+            for (long b = 2; b <= large.Last / 2;)
+            {
+                long next = MirrorSweep.BaseFloor(large, small, b);
+                if (next == b)
+                {
+                    b++;
+                    continue;
+                }
+                skipped = true;
+                if (next < b) throw new Exception("base cursor");
+                for (; b < next && b <= large.Last/2; b++)
+                {
+                    // Independently enumerate feasible ranks, including m ending
+                    // in zero. No assumptions about the primality of a reversal.
+                    for (long e = 2; e*b <= large.Last; e++)
+                    for (long d = Math.Max(0, large.First-e*b); d < e && e*b+d <= large.Last; d++)
+                    {
+                        long n = d*b+e;
+                        if (n >= small.First && n <= small.Last && small.At(n) > b)
+                            throw new Exception("admissible rank skipped");
+                    }
+                    SweepLane lane = new(b, 1);
+                    while (lane.Base == b)
+                        lane = MirrorSweep.ScanTile(large, small, lane, 1, hits, rankBlocks:false);
+                }
+            }
+            if ((!skipped && small != large) || hits.Count != 0) throw new Exception("last base exclusion");
+        }
+    }
+
     static void CheckBands()
     {
         // Compare visited results with independent rank enumeration. Force
@@ -112,6 +149,7 @@ public static class MirrorTests
     public static void Run()
     {
         CheckRankBlocks();
+        CheckLastBase();
         CheckBands();
         const int max = 10000;
         var expected = Oracle(max).ToHashSet();

@@ -7,7 +7,7 @@ using System.Text;
 public sealed class Ledger : IDisposable
 {
     const string Version = "box-1";
-    const string Engine = "parallel-parts-1";
+    const string Engine = "product-bands-1";
     readonly SqliteConnection db;
     readonly string folder;
     readonly Lock gate = new();
@@ -221,8 +221,8 @@ public sealed class Ledger : IDisposable
             Publish();
             foreach (var r in Rows("SELECT id FROM roots WHERE state='unresolved'")) Finish(r[0], "completed");
             var queue = new SearchSchedule();
-            var split = SearchSchedule.Split(threads);
-            Log($"schedule small={split.Small} score={split.Score} mirrors={split.Mirrors} limit={SearchSchedule.PriorityLimit}");
+            var split = SearchSchedule.Roles(threads);
+            Log($"schedule small={split.Small} product={split.Direct} score={split.Score} mirrors={split.Mirrors} limit={SearchSchedule.PriorityLimit}");
             int active = 0;
             void Register(SearchSchedule.Root root, List<Box> boxes)
             {
@@ -239,8 +239,9 @@ public sealed class Ledger : IDisposable
                 var boxes = Parse<List<Box>>(row[1]);
                 long upper = boxes[0].To;
                 int capacity = upper <= SearchSchedule.PriorityLimit || pending.Count < threads
-                    ? Math.Max(1, split.Small + split.Mirrors) : 1;
-                var root = new SearchSchedule.Root(row[0], upper, capacity, Parse<Dictionary<string, long>>(row[3]));
+                    ? Math.Max(1, SearchSchedule.Split(threads).Small + split.Mirrors) : 1;
+                if (boxes[0].K == 2) capacity = Math.Max(capacity,split.Direct);
+                var root = new SearchSchedule.Root(row[0], upper, capacity, Parse<Dictionary<string, long>>(row[3]), boxes[0].K);
                 foreach (var part in WorkPartition.Divide(boxes, capacity)) Register(root, part);
             }
             if (sweep == null) BeginSweep();
@@ -260,7 +261,8 @@ public sealed class Ledger : IDisposable
                     }
                     else swept.Wait(token);
                 }
-                bool smallest = worker < split.Small || dedicated;
+                bool direct = worker >= split.Small && worker < split.Small+split.Direct;
+                bool smallest = worker < split.Small+split.Direct || dedicated;
                 bool firstClaim = true;
                 while (!token.IsCancellationRequested)
                 {
@@ -269,7 +271,7 @@ public sealed class Ledger : IDisposable
                     SearchSchedule.Job? job;
                     lock (gate)
                     {
-                        job = queue.Claim(smallest);
+                        job = queue.Claim(smallest, direct, split.Direct>0);
                         if (job != null)
                         {
                             active++;
@@ -285,18 +287,20 @@ public sealed class Ledger : IDisposable
                     }
                     var (root, slot, work) = job;
                     string id = root.Id;
+                    bool product = direct && root.TwoDigits;
+                    string policy = product ? "product" : smallest ? "small" : "score";
                     try
                     {
                         if (firstClaim)
                         {
-                            Log($"worker={worker} policy={(smallest ? "small" : "score")} root={id[..10]} part={slot} to={root.To} base={work.Next.Base}");
+                            Log($"worker={worker} policy={policy} root={id[..10]} part={slot} to={root.To} base={work.Next.Base}");
                             firstClaim = false;
                         }
-                        string slices = smallest ? "small_slices" : "score_slices";
+                        string slices = policy+"_slices";
                         var stats = new Dictionary<string, long> { [slices] = 1 };
                         var hits = new List<(Candidate, Evidence)>();
                         var verifier = new Verifier(token);
-                        var solver = new Search(c => hits.Add((c, verifier.Verify(c)))) { Stats = stats };
+                        var solver = new Search(c => hits.Add((c, verifier.Verify(c))), productBands: product) { Stats = stats };
                         var timer = Stopwatch.StartNew();
                         while (!work.Empty)
                         {

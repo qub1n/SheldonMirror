@@ -7,7 +7,8 @@ public readonly record struct Range64(long L, long H)
 public record Box(long From, long To, Range64[] Axes, int K = 0);
 public record Candidate(long B, long P, long Q, long N, long M);
 
-public partial class Search(Action<Candidate> submit, bool lattice = true, bool rankDigits = true, bool residues = true)
+public partial class Search(Action<Candidate> submit, bool lattice = true, bool rankDigits = true, bool residues = true,
+    bool productBands = false)
 {
     public Dictionary<string, long> Stats = new();
     public void Mark(string reason) => Stats[reason] = Stats.GetValueOrDefault(reason) + 1;
@@ -98,8 +99,9 @@ public partial class Search(Action<Candidate> submit, bool lattice = true, bool 
                 var rq = RankDigits.Density((long)q, (long)Q);
                 if (!RankDigits.Contract(x, ref e, rp, rq)) { Mark("rank density"); return; }
                 (emin, emax) = (e.L, e.H);
+                if (residues && ResiduePairs(box,l,h,j,t,e.L,e.H)) return;
+                if (productBands && ProductBand(box,l,h,j,t,e.L,e.H,rp,rq)) return;
             }
-            if (residues && rankDigits && emin <= emax && ResiduePairs(box, l, h, j, t, (long)emin, (long)emax)) return;
             if (emin > emax || !Polytope.Contract(x, l, h, emin, emax)) { Mark("polytope"); return; }
             var (b, a, c, d) = (x[0], x[1], x[2], x[3]);
             if (a.Width == 0 && d.Width == 0)

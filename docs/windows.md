@@ -73,17 +73,19 @@ Pro m = hb + d, kde h má t číslic, je n = d·b^t + rev(h). Omezíme d tak, ab
 
 ### Rozdělení práce a přednost rozsahů do 100 miliard
 
-Při nastavení 12 vláken v tray [plánovač](../src/SheldonMirror/SearchSchedule.cs) přiděluje práci takto.
+[Plánovač](../src/SheldonMirror/SearchSchedule.cs) přepočítá počty při změně nastavení.
 
-| Vlákna | Úkol |
-|---:|---|
-| 4 | Přednost do 100 miliard. V této skupině se vybírá nejméně obsazená úloha, pak nižší horní mez a vyšší skóre. |
-| 2 | Nejvyšší skóre v celé dostupné frontě až do 10¹⁸. |
-| 6 | Zrcadla bez součinu do 100 miliard. Po dokončení se připojí k nejmenším pásmům. |
+| Limit vláken | Menší pásma | Dvě číslice se součinem | Skóre | Bez součinu |
+|---:|---:|---:|---:|---:|
+| 10 | 2 | 2 | 1 | 5 |
+| 11 | 3 | 2 | 1 | 5 |
+| 12 | 3 | 2 | 1 | 6 |
 
-Pásma plánu končí těsně před mocninou deseti. Hodnota 100 miliard sama není prvočíslem. Obě skupiny hlavního hledání sdílejí jednu frontu částí úloh. Každou část v daném okamžiku vlastní nejvýše jedno vlákno. Pokud už v menších pásmech není volná část, další vlákno si vezme práci z vyšších pásem. Při shodné prioritě má přednost déle čekající úloha. Při změně počtu vláken se zachová pozice každé části průchodu bez součinu. Ze zbývajících vláken se přibližně 3/11 vyhradí pro skóre, zbytek pro menší pásma. Při jediném vlákně dostávají v hlavním plánu přednost menší pásma.
+První tři skupiny hledají řešení se součinem. Pro menší pásma mají přednost úlohy do 100 miliard, nižší obsazenost, nižší horní mez a vyšší skóre. Skórová skupina vybírá podle skóre až do 10¹⁸. Obě skupiny dávají přednost ostatním délkám, pokud je vyhrazená skupina pro dvě číslice. Ta vybírá přednostně dvojciferné úlohy a zapíná [výpočet z větší číslice](mirror-geometry.md). Při třech až čtyřech součinových vláknech na ni připadá jedno vlákno, od pěti dvě. Při menším počtu není vyhrazena.
 
-V search.log je po startu zapsáno rozdělení pod označením schedule a první výběr každého hlavního vlákna pod worker. Počet přidělení úlohy jednotlivým skupinám ukazují položky small_slices a score_slices v uložených statistikách. Formát zbývajících oblastí i pozice zrcadel bez součinu zůstávají stejné.
+Skupiny sdílejí jednu frontu. Každou část úlohy zpracovává nejvýše jedno vlákno. Když není volná část preferovaného typu, vlákno pomůže jinde. Při shodné prioritě má přednost déle čekající úloha. Po dokončení průchodu bez součinu se jeho vlákna připojí k menším pásmům. Změna počtu vláken zachová pozici každé části průchodu.
+
+V search.log je po startu zapsáno rozdělení pod označením schedule a první výběr každého hlavního vlákna pod worker. Počet přidělení úlohy jednotlivým skupinám ukazují položky small_slices, product_slices a score_slices. Počet oblastí vyřešených novou metodou je v čítači **product band**, počet probraných dvojic základu a číslice v **product pairs**. Formát zbývajících oblastí i pozice zrcadel bez součinu zůstávají stejné.
 
 ### Souběžné zpracování jedné úlohy
 
