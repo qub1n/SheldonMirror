@@ -199,14 +199,22 @@ if (Environment.ProcessorCount > 1)
     using var adjustable = new Ledger(Path.Combine(tmp, "workers.db"));
     adjustable.Plan(Max);
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+    bool Started(int workers)
+    {
+        // Poll without blocking the next worker log append on Windows.
+        using var stream = File.Open(Path.Combine(tmp, "search.log"), FileMode.Open,
+            FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd().Split('\n').LastOrDefault(line => line.Contains("start threads="))
+            ?.Contains($"threads={workers} engine=") == true;
+    }
     var task = Task.Run(() => adjustable.RunAdjustable(1, timeout.Token, config));
     try
     {
         foreach (int workers in new[] { 1, 2, 1 })
         {
             WorkerSetting.Write(workers, config);
-            while (!File.ReadAllLines(Path.Combine(tmp, "search.log")).Last(line => line.Contains("start threads="))
-                .Contains($"threads={workers} engine="))
+            while (!Started(workers))
                 await Task.Delay(100, timeout.Token);
             await Task.Delay(250, timeout.Token);
         }
