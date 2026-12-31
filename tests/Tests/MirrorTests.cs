@@ -1,5 +1,56 @@
 public static class MirrorTests
 {
+    static PrimeTile Tile(long low, long high, long before)
+    {
+        var tile = new PrimeTile(low, high, before);
+        var buffer = new bool[1 << 18];
+        while (!tile.Ready) tile.Extend(buffer);
+        return tile;
+    }
+
+    static void CheckBands()
+    {
+        // Compare visited results with independent rank enumeration. Force
+        // checkpoint boundaries both inside windows and after jumps.
+        var tile = Tile(0, 1_000_000, 0);
+        var expected = new HashSet<Candidate>();
+        var actual = new List<Candidate>();
+        int resumes = 0;
+        for (long b = 2; b <= 1500; b++)
+        {
+            for (long m = 2*b; m <= tile.Last; m++)
+            {
+                long n = 0;
+                for (long x = m; x > 0; x /= b) n = n*b+x%b;
+                if (n >= m) continue;
+                Candidate hit = new(b, tile.At(n), tile.At(m), n, m);
+                if (MirrorSweep.Qualifies(hit)) expected.Add(hit);
+            }
+            SweepLane lane = new(b, 1);
+            while (lane.Base == b)
+            {
+                var next = MirrorSweep.ScanTile(tile, tile, lane, 6, actual, 31);
+                if (next.Base == b)
+                {
+                    if (next.Rank <= lane.Rank) throw new Exception("stalled window");
+                    resumes++;
+                }
+                else if (next != new SweepLane(b+6,1)) throw new Exception("window stride");
+                lane = next;
+            }
+        }
+        if (resumes == 0 || expected.Count == 0 || expected.Count != actual.Count ||
+            !expected.SetEquals(actual)) throw new Exception("window enumeration");
+
+        // The larger rank ends in zero in base 635. A tile may start at the match.
+        var small = Tile(1811758, 2011758, 135895);
+        var large = Tile(42134158, 42234158, 2555239);
+        actual.Clear();
+        MirrorSweep.ScanTile(large, small, new(635, 2555240), 1, actual);
+        if (!actual.Contains(new(635,1811759,42134159,135896,2555240)))
+            throw new Exception("window trailing zero");
+    }
+
     static IEnumerable<Candidate> Oracle(int max)
     {
         var ranks = new int[max + 1];
@@ -24,6 +75,7 @@ public static class MirrorTests
 
     public static void Run()
     {
+        CheckBands();
         const int max = 10000;
         var expected = Oracle(max).ToHashSet();
         var sweep = new MirrorSweep(max, new(0, 1000));

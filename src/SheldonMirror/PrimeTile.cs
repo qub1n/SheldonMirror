@@ -1,5 +1,7 @@
 using static System.Math;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("MirrorBands")]
+
 // A value interval (Low, High]. Ranks are global, offsets are local.
 // The two active intervals can be regenerated from a checkpoint without
 // materializing the full prime table. Each page holds 2^18 offsets.
@@ -19,6 +21,18 @@ internal sealed class PrimeTile(long low, long high, long before)
     {
         int i = (int)(rank - First);
         return origin + pages[i >> Bits][i & (Size - 1)];
+    }
+
+    // The caller knows that At(right) >= value.
+    internal long LowerBound(long left, long right, long value)
+    {
+        while (left < right)
+        {
+            long mid = left + (right-left)/2;
+            if (At(mid) < value) left = mid+1;
+            else right = mid;
+        }
+        return left;
     }
 
     public void Extend(bool[] composite)
@@ -83,14 +97,17 @@ public sealed partial class MirrorSweep
     }
 
     SweepLane TileChunk(SweepLane lane, int stride, List<Candidate> found)
+        => ScanTile(larger!, smaller!, lane, stride, found);
+
+    internal static SweepLane ScanTile(PrimeTile large, PrimeTile small, SweepLane lane,
+        int stride, List<Candidate> found, int budget = 32768, bool bands = true)
     {
-        long b = lane.Base, m = Max(Max(lane.Rank, larger!.First), 2*b);
-        long top = larger.Last;
-        var small = smaller!;
+        long b = lane.Base, m = Max(Max(lane.Rank, large.First), 2*b);
+        long top = large.Last;
+        long place = 0;
         // For each prefix h of m=h*b+d, n=d*w+v, where w=b^digits(h)
         // and v=reverse(h). Intersect the interval of d with this p tile.
         // n<m is automatic for d below the leading digit; check ties exactly.
-        int budget = 32768;
         while (m <= top && budget > 0)
         {
             long h = m/b, start = h*b;
@@ -105,12 +122,46 @@ public sealed partial class MirrorSweep
             // Truncation toward zero would include d=0 when v exceeds Last.
             if (v > small.Last) last = -1;
             budget--;
+            // Only the leading-digit tie can have n >= rank.
+            if (last >= first && last*w+v >= start+last) last--;
+            long lo = 1, hi = b-1, end = long.MaxValue;
+            if (bands && last-first >= 12)
+            {
+                if (place == 0)
+                {
+                    place = 1;
+                    while (place <= large.High/b) place *= b;
+                }
+                // All q in this block must have the same number of digits.
+                // Otherwise keep the original scan, including trailing zeros of m.
+                if (place >= b && large.At(start+first) >= place)
+                {
+                    // q % b is the leading digit of p. Both ranks increase with d.
+                    lo = Max(1, small.At(first*w+v)/place);
+                    hi = Min(small.At(last*w+v)/place, large.At(start+last)/place-(place==b ? 1 : 0));
+                    if (lo > hi) { m = start+b; continue; }
+                    end = -1;
+                }
+            }
             for (long d = first; d <= last; d++)
             {
                 long n = d*w+v, rank = start+d;
-                if (n >= rank) break;
                 if (budget-- <= 0) return new(b, rank);
-                long p = small.At(n), q = larger.At(rank);
+                long q = large.At(rank);
+                if (q > end)
+                {
+                    long origin = q-q%b;
+                    if (q > origin+hi) origin += b;
+                    end = origin+hi;
+                    if (q < origin+lo)
+                    {
+                        if (large.At(start+last) < origin+lo) break;
+                        // Charge every jump. Recheck the window after a prime gap.
+                        d = large.LowerBound(rank+1, start+last, origin+lo)-start-1;
+                        continue;
+                    }
+                }
+                long p = small.At(n);
                 if (p <= b || (q-p)%(b-1) != 0 || Rev(p,b) != q) continue;
                 Candidate hit = new(b,p,q,n,rank);
                 if (Qualifies(hit)) found.Add(hit);
