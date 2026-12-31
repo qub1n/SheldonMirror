@@ -127,4 +127,6 @@ for b,A,B,z,w in cases:
 
 ### Rozsah výsledku
 
+[Dva protipříklady pro umělá pořadí](rank-counterexamples.md) ukazují, proč samotné horní meze počtu překřížení a zákaz přírůstků na složených číslech nestačí k důkazu jedinečnosti.
+
 Jde o pomocné lemma pro [geometrii zrcadel](mirror-geometry.md). Rozklad podle nejmenšího prvočinitele je běžná součást [teorie sít](https://warwick.ac.uk/fac/sci/maths/people/staff/harper/elementarymethodsnotes1.pdf). Zde využíváme dvě lineární meze pro součet činitelů a následné omezení rozdílu pořadí. Netvrdíme prvenství v literatuře. Výpočet pěti intervalů nemění evidenci dokončených oblastí vyhledávače.
