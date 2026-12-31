@@ -210,6 +210,25 @@ public sealed class Ledger : IDisposable
         {
             Publish();
             var verify = new Verifier(token);
+            // Complete older short-circuited checks without touching search coverage.
+            foreach (var row in Rows("SELECT rowid,b,p,q,n,m FROM hits WHERE state='rejected' AND piP IS NOT NULL AND piQ IS NULL"))
+            {
+                token.ThrowIfCancellationRequested();
+                var c = new Candidate(long.Parse(row[1]), long.Parse(row[2]), long.Parse(row[3]),
+                    long.Parse(row[4]), long.Parse(row[5]));
+                var e = verify.Verify(c);
+                if (e.State != "rejected" || e.PiQ == null || e.PiP == null)
+                {
+                    Log($"Incomplete rank check for {c}: {e.Backend}");
+                    continue;
+                }
+                using var tx = db.BeginTransaction();
+                Exec("UPDATE hits SET piQ=@0 WHERE rowid=@1 AND piP=@2", e.PiQ, long.Parse(row[0]), e.PiP);
+                var actual = c.P < c.Q ? c with { N = e.PiP.Value, M = e.PiQ.Value }
+                    : new(c.B, c.Q, c.P, e.PiQ.Value, e.PiP.Value);
+                if (MirrorSweep.Qualifies(actual)) Mirror(actual, e.Backend);
+                tx.Commit();
+            }
             foreach (var r in Rows("SELECT root,b,p,q,n,m FROM hits WHERE state='unresolved'"))
             {
                 token.ThrowIfCancellationRequested();

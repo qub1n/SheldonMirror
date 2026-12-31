@@ -18,7 +18,23 @@ internal record Job(string Id, string State, long Boxes, Region Root, Region? Ne
     public int BasisPoints => (int)((Root.Volume - Remaining) * 10000 / Root.Volume);
 }
 internal record Hit(string State, long B, long P, long Q, long N, long M,
-    long? PiP, long? PiQ, string Evidence);
+    long? PiP, long? PiQ, string Evidence)
+{
+    public double? ErrorP => PiP > 0 ? Math.Abs(PiP.Value - N) / (double)PiP.Value : null;
+    public double? ErrorQ => PiQ > 0 ? Math.Abs(PiQ.Value - M) / (double)PiQ.Value : null;
+    public double? Score => ErrorP * ErrorQ;
+
+    // Compare the unrounded fractions by cross-multiplication.
+    public static int CompareRejected(Hit a, Hit b)
+    {
+        if (a.Score == null || b.Score == null)
+            return a.Score.HasValue == b.Score.HasValue ? 0 : a.Score.HasValue ? -1 : 1;
+        static BigInteger Numerator(Hit h) =>
+            BigInteger.Abs((BigInteger)(h.PiP!.Value - h.N) * (h.PiQ!.Value - h.M));
+        static BigInteger Denominator(Hit h) => (BigInteger)h.PiP!.Value * h.PiQ!.Value;
+        return (Numerator(a) * Denominator(b)).CompareTo(Numerator(b) * Denominator(a));
+    }
+}
 internal record Snapshot(List<Job> Jobs, long Boxes, long Analytic, Dictionary<string, long> Counts,
     List<Hit> Hits, int Page, double? Speed = null)
 {
@@ -85,15 +101,16 @@ internal record Snapshot(List<Job> Jobs, long Boxes, long Analytic, Dictionary<s
             SELECT state,b,p,q,n,m,piP,piQ,backend FROM hits
             ORDER BY CASE state WHEN 'confirmed' THEN 0 WHEN 'unresolved' THEN 1
               WHEN 'control' THEN 2 ELSE 3 END, rowid DESC
-            LIMIT @size OFFSET @skip
             """;
-        cmd.Parameters.AddWithValue("@size", PageSize);
-        cmd.Parameters.AddWithValue("@skip", (long)page * PageSize);
         List<Hit> hits = [];
         using (var r = cmd.ExecuteReader())
             while (r.Read())
                 hits.Add(new(r.GetString(0), r.GetInt64(1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4),
                     r.GetInt64(5), r.IsDBNull(6) ? null : r.GetInt64(6), r.IsDBNull(7) ? null : r.GetInt64(7), r.GetString(8)));
+        // Preserve priority and recency for other states. Sort before paging.
+        hits = hits.Where(h => h.State != "rejected")
+            .Concat(hits.Where(h => h.State == "rejected").OrderBy(h => h, Comparer<Hit>.Create(Hit.CompareRejected)))
+            .Skip(page * PageSize).Take(PageSize).ToList();
         var snapshot = new Snapshot(jobs, boxes, analytic, counts, hits, page);
         cmd.CommandText = "SELECT count(*) FROM sqlite_master WHERE name='mirrors'";
         if ((long)cmd.ExecuteScalar()! > 0)

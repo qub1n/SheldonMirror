@@ -11,6 +11,14 @@ class CheckTray
     [STAThread]
     static void Main(string[] args)
     {
+        var best = new Hit("rejected", 1452836, 375594483631, 82421097641,
+            14666381775, 3421438875, 14666385752, 3421438724, "test");
+        var last = new Hit("rejected", 1381414, 70533439, 112343493601,
+            4147575, 4604252865, 4147656, 4604246108, "test");
+        Check(best.Score is > 1.1967e-14 and < 1.1968e-14);
+        Check(Hit.CompareRejected(best, last) < 0);
+        Check(Hit.CompareRejected(last, best with { PiQ = null }) < 0);
+        Check(Hit.CompareRejected(best, best with { M = best.PiQ!.Value }) > 0);
         var rates = new RateWindow();
         var root = new MirrorStats.Region(100, 999, 2, [new Axis(1, 100), new Axis(1, 10)]);
         var first = new Job("id", "running", 100, root, root, 1000);
@@ -37,6 +45,15 @@ class CheckTray
         form.Opacity = 0; form.ShowInTaskbar = false; form.Show();
         _ = form.Handle;
         form.Render(s, true);
+        if (args.Contains("--scores"))
+        {
+            var rejected = s.Hits.Where(h => h.State == "rejected").ToArray();
+            Check(rejected.Length > 0 && rejected.All(h => h.Score.HasValue));
+            Check(rejected.SequenceEqual(rejected.OrderBy(h => h.Score)));
+            var tabs = form.Controls[0].Controls.OfType<TabControl>().Single();
+            var grid = tabs.TabPages[0].Controls[0].Controls.OfType<DataGridView>().Single();
+            Check(grid.ColumnCount == 11 && grid[2, s.Hits.IndexOf(rejected[0])].Value!.ToString()!.Contains('E'));
+        }
         if (args.Contains("--mirrors"))
         {
             Check(s.Mirrors.Count > 0 && s.Mirrors.All(h => h.P < h.Q && h.N < h.M));

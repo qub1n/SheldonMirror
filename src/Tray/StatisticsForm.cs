@@ -174,7 +174,15 @@ internal sealed class StatisticsForm : Form
         bottom.Padding = new Padding(7, 0, 4, 0);
         hits.Margin = Padding.Empty;
         hits.Add("Výsledek", 132, false);
-        foreach (string h in new[] { "b", "p", "q", "n", "m", "π(p)", "π(q)" }) hits.Add(h, 93);
+        hits.Add("b", 102);
+        hits.Add("Součin chyb ↑", 140);
+        hits.Add("Chyba p", 135);
+        hits.Add("Chyba q", 135);
+        hits.Columns[2].ToolTipText = "Vyřazení kandidáti vzestupně podle součinu relativních chyb. Není to pravděpodobnost.";
+        hits.Columns[3].ToolTipText = "|π(p) − n| / π(p)";
+        hits.Columns[4].ToolTipText = "|π(q) − m| / π(q)";
+        foreach (string h in new[] { "p", "q", "n", "m", "π(p)", "π(q)" }) hits.Add(h, 168);
+        hits.Columns[1].Frozen = true;
         strictPanel.Controls.Add(hits, 0, 1);
         var mirrorPanel = MakeLayout(1, 34, -100);
         mirrorTab.Controls.Add(mirrorPanel);
@@ -370,12 +378,18 @@ internal sealed class StatisticsForm : Form
         hitsTitle.Text = $"Kandidáti  ·  {N(data.HitCount)}     /     Potvrzeno {Count("confirmed")}     K ověření {Count("unresolved")}     Vyřazeno {Count("rejected")}     Kontrolní {Count("control")}";
         newer.Visible = older.Visible = data.HitCount > Snapshot.PageSize;
         newer.Enabled = page > 0; older.Enabled = (page + 1L) * Snapshot.PageSize < data.HitCount;
-        hits.UpdateRows(data.Hits.Select(h => new[]{State(h.State),N(h.B),N(h.P),N(h.Q),N(h.N),N(h.M),
+        static string Percent(double? v) => v == null ? "—" : v == 0 ? "0 %" :
+            (v.Value * 100).ToString(v < 1e-10 ? "0.###E+0" : "0.########", Czech) + " %";
+        hits.UpdateRows(data.Hits.Select(h => new[]{State(h.State),N(h.B),
+            h.Score == 0 ? "0" : h.Score?.ToString("0.#####E+0", Czech) ?? "—", Percent(h.ErrorP), Percent(h.ErrorQ),
+            N(h.P),N(h.Q),N(h.N),N(h.M),
             h.PiP.HasValue?N(h.PiP.Value):"—",h.PiQ.HasValue?N(h.PiQ.Value):"—"}).ToList());
         for (int i = 0; i < data.Hits.Count; i++)
         {
             var h = data.Hits[i];
             hits[0, i].ToolTipText = h.Evidence;
+            hits[3, i].ToolTipText = h.PiP is long a ? $"π(p) − n = {N(a - h.N)}" : "Pořadí není ověřeno";
+            hits[4, i].ToolTipText = h.PiQ is long d ? $"π(q) − m = {N(d - h.M)}" : "Pořadí není ověřeno";
             hits[0, i].Style.ForeColor = h.State == "confirmed" ? Accent : h.State == "unresolved" ? Color.DarkOrange : Muted;
         }
         footer.Text = complete ? "Hlavní plán se součinem byl dokončen." : $"Celý plán do 10¹⁸ zatím nemá spolehlivý časový odhad.    •    Obnova každé 2 s    •    Řádek zkopírujete pomocí Ctrl+C";

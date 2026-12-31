@@ -49,6 +49,8 @@ Pro aktualizaci samotného výpočetního jádra lze spustit [Aktualizovat.cmd](
 
 ### Zrcadla bez součinu
 
+V záložce **Kandidáti se součinem** jsou vyřazené dvojice seřazeny vzestupně podle součinu chyb |π(p) − n| / π(p) a |π(q) − m| / π(q). Řazení porovnává přesné zlomky před zaokrouhlením a stránkováním. Obě chyby se zobrazují v procentech, jejich součin jako bezrozměrné číslo. Ukázáním na procenta se zobrazí rozdíl se znaménkem. Součin měří blízkost obou pořadí a nelze z něj přímo určit pravděpodobnost. Při startu služba doplní chybějící druhá pořadí starších kandidátů, u kterých už ověřila první pořadí.
+
 Ve statistikách je pod hlavním plánem samostatná záložka **Zrcadla bez součinu**. Sloupce p a q jsou prvočísla, π(p) a π(q) jejich skutečná pořadí. Přepínač **Číslice v základu b** zobrazí tyto čtyři sloupce jako seznamy hodnot číslic. Základ, součin a rozdíl zůstávají desítkové. Odchylka je menší z hodnot |součin − pořadí| / pořadí pro obě prvočísla. Rozdíl používá stejné pořadí a zachovává znaménko. Přepínač **Nejmenší odchylka první** seřadí dvojice vzestupně. Vysvětlení koncové nuly je v nápovědě u π(q).
 
 [Samostatný průchod](../src/SheldonMirror/MirrorSweep.cs) postupuje po pásmech do 100 tisíc, milionu, 10 milionů, 100 milionů, miliardy, 10 miliard a 100 miliard, nejvýše po mez zvoleného plánu. Při nejméně dvou vláknech dostane průchod polovinu nastaveného počtu zaokrouhlenou dolů, nejvýše šest. Při jediném vlákně se střídá přibližně 300 ms průchodu bez součinu se dvěma sekundami hlavního výpočtu. Síto se po restartu znovu vytvoří v paměti, pozice v průchodu se načte z databáze. Pro miliardu má pole prvočísel velikost 256 MiB.

@@ -125,7 +125,7 @@ foreach (var line in File.ReadLines("data/direct-two-digit-candidates.csv").Skip
     if (args.Contains("--primecount"))
     {
         var result = new Verifier(default).Verify(new(b, f[5], f[6], f[7], f[8]));
-        Assert(result.State == "rejected" && result.PiP == f[9], "legacy rank " + b);
+        Assert(result.State == "rejected" && result.PiP == f[9] && result.PiQ > 0, "legacy rank " + b);
     }
     rows++;
 }
