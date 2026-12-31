@@ -4,7 +4,7 @@
 
 [Seznam dvojic v CSV](data/mirrors.csv) · [Počty, ověřování a pokusy s permutacemi](docs/mirror-results.md) · [Geometrie a hledání se součinem](docs/mirror-geometry.md)
 
-Do 10 miliard jsme ověřili **384 různých dvojic ve 383 základech** včetně kontrolní dvojice 37/73. Starší datové soubory zůstávají u příslušných experimentů kvůli reprodukovatelnosti.
+K 30. prosinci 2026 v 16:39 SEČ jsme ověřili **388 různých dvojic ve 387 základech** včetně kontrolní dvojice 37/73. Z toho 384 pochází z dokončeného průchodu do 10 miliard a čtyři z rozpracovaného pásma nad touto hranicí. Starší datové soubory zůstávají u příslušných experimentů kvůli reprodukovatelnosti.
 
 ## Spuštění ve Windows
 
