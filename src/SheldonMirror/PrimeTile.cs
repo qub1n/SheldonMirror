@@ -122,7 +122,38 @@ public sealed partial class MirrorSweep
     }
 
     SweepLane TileChunk(SweepLane lane, int stride, List<Candidate> found)
-        => ScanTile(larger!, smaller!, lane, stride, found);
+        => ScanWithJumps(larger!, smaller!, lane, stride, found);
+
+    internal static SweepLane ScanWithJumps(PrimeTile large, PrimeTile small, SweepLane lane,
+        int stride, List<Candidate> found)
+    {
+        long b = lane.Base;
+        long next = BaseFloor(large, small, b);
+        if (next > b)
+        {
+            long steps = (next-b+stride-1)/stride;
+            return new(b+steps*stride, 1);
+        }
+        return ScanTile(large, small, lane, stride, found);
+    }
+
+    // Called with b <= top/2, top <= pi(10^11). No solution in [b, result).
+    internal static long BaseFloor(PrimeTile large, PrimeTile small, long b)
+    {
+        long top = large.Last;
+        // Avoid divisions while both rank windows are still wide.
+        if ((b <= top-large.First && b <= small.Last-small.First) || b*b <= top) return b;
+        // At every B >= b, m=eB+d and n=dB+e, where 0<=d<e and e>=2.
+        long stop = top/2+1;
+        if (b-1 > top-small.First) return stop;
+        long eMax = top/b, dMax = Min(eMax-1, (small.Last-2)/b);
+        // m <= eMax*(B+1)-1. Also n <= dMax*B+eMax.
+        long next = Max(b, large.First/eMax);
+        if (dMax > 0) return Max(next, (small.First-eMax+dMax-1)/dMax);
+        // d=0 is permitted. Then n=e and P_n must exceed B.
+        long last = Min(small.Last, eMax);
+        return last < small.First || small.At(last) <= b ? stop : next;
+    }
 
     internal static SweepLane ScanTile(PrimeTile large, PrimeTile small, SweepLane lane,
         int stride, List<Candidate> found, int budget = 32768, bool bands = true, bool rankBlocks = true)

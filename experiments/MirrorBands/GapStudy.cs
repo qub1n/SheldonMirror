@@ -238,6 +238,35 @@ internal static class GapStudy
         Console.WriteLine($"Verified ranks={checkedRanks}");
     }
 
+    public static void BenchmarkJumps()
+    {
+        var small = Sieve(Billion, 11*Billion/10, 50_847_534);
+        var large = Sieve(9*Billion, 93*Billion/10, 411_523_195);
+        var hit = new Candidate(110171, 1030843991, 9267043021, 52335066, 423167286);
+        foreach (var tile in new[] {small, large})
+        {
+            const int stride = 53;
+            List<Candidate>? reference = null;
+            foreach (bool jump in new[] {false,true,true,false})
+            {
+                var hits = new List<Candidate>();
+                var lane = new SweepLane(hit.B, 1);
+                int calls = 0;
+                var timer = Stopwatch.StartNew();
+                while (lane.Base <= large.Last/2)
+                {
+                    lane = jump ? MirrorSweep.ScanWithJumps(large, tile, lane, stride, hits)
+                                : MirrorSweep.ScanTile(large, tile, lane, stride, hits);
+                    calls++;
+                }
+                timer.Stop();
+                reference ??= hits;
+                Check(reference.SequenceEqual(hits) && (tile != small || hits.Contains(hit)));
+                Console.WriteLine($"p<={tile.High} q<={large.High} jumps={jump} calls={calls} ms={timer.Elapsed.TotalMilliseconds:F2} hits={hits.Count}");
+            }
+        }
+    }
+
     public static void Benchmark()
     {
         foreach (var (pLow,pRank,qLow,qRank,width,step) in new[]{

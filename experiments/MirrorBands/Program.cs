@@ -2,6 +2,14 @@ using System.Diagnostics;
 using static System.Math;
 using Hit = (long b,long p,long q,long n,long m);
 
+if (args.Contains("--product-bench"))
+{
+    ProductBenchmark.Run(args.ElementAtOrDefault(Array.IndexOf(args,"--product-bench")+1));
+    return;
+}
+
+if (args.Contains("--jump-bench")) { GapStudy.BenchmarkJumps(); return; }
+
 if (args.Contains("--gaussian")) { GaussianRanks.Search(); return; }
 
 if (args.Contains("--gap")) { GapStudy.Verify(); return; }

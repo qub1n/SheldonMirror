@@ -21,11 +21,16 @@ public static class ScoreTests
     static void Schedule()
     {
         Check(SearchSchedule.Split(12) == (4, 2, 6));
+        Check(SearchSchedule.Roles(11) == (3, 2, 1, 5));
+        Check(SearchSchedule.Roles(10) == (2, 2, 1, 5));
         for (int threads = 1; threads <= 128; threads++)
         {
             var (small, score, mirrors) = SearchSchedule.Split(threads);
             Check(small > 0 && score >= 0 && small + score + mirrors == threads);
             Check(mirrors == Math.Min(6, threads / 2));
+            var roles = SearchSchedule.Roles(threads);
+            Check(roles.Small>0 && roles.Score>=0 && roles.Direct<=2 &&
+                  roles.Small+roles.Score+roles.Direct+roles.Mirrors==threads && roles.Mirrors==mirrors);
         }
         var queue = new SearchSchedule();
         SearchSchedule.Job Job(string id, long upper, long b) =>
@@ -46,6 +51,12 @@ public static class ScoreTests
         Check(queue.Claim(false) == null);
         queue.Add(high);
         Check(queue.Claim(true) == high);
+        var product = new SearchSchedule.Job(new("product", Numbers.Max, 2, new(), 2), 0,
+            new ScoredWork([new Box(17, Numbers.Max, [new(10,10)], 2)]));
+        queue.Add(low);
+        queue.Add(product);
+        Check(queue.Claim(true, true, true) == product);
+        Check(queue.Claim(true, true, true) == low);
     }
 
     static void Partitions()

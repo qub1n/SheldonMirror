@@ -109,6 +109,27 @@ foreach (int n in new[] { 5, 50, 72, 73, 100, 1000, 5000 })
     }
     Assert(list.SequenceEqual(Verifier.Oracle(n)) && list.Count == (n >= 73 ? 1 : 0), "oracle " + n);
 }
+foreach (int max in new[] { 72,73,1000,5000 })
+{
+    List<Candidate> hits=[];
+    var solve=new Search(hits.Add,residues:false,productBands:true);
+    var remaining=Search.Plan(max).ToList();
+    while (remaining.Count>0)
+    {
+        var box=remaining[^1]; remaining.RemoveAt(remaining.Count-1);
+        solve.Step(box,remaining);
+    }
+    Assert(hits.SequenceEqual(Verifier.Oracle(max)) && solve.Stats.ContainsKey("product band"),
+        "product band "+max);
+}
+{
+    List<Candidate> hits = [];
+    var solve = new Search(hits.Add);
+    var box = new Box(17,99,[new(10,10),new(2,9),new(2,9),new(1,9)],2);
+    var rho = RankDigits.Density(22,99);
+    Assert(solve.ProductBand(box,10,25,2,25,1,8,rho,rho)
+        && hits.SequenceEqual(new[]{new Candidate(10,73,37,21,12)}), "product band exact rank");
+}
 int rows = 0;
 foreach (var line in File.ReadLines("data/direct-two-digit-candidates.csv").Skip(1))
 {
@@ -122,6 +143,16 @@ foreach (var line in File.ReadLines("data/direct-two-digit-candidates.csv").Skip
         var box = stack[^1]; stack.RemoveAt(stack.Count - 1); solver.Step(box, stack);
     }
     Assert(list.Contains(new(b, f[5], f[6], f[7], f[8])) && f[9] != f[7], "legacy " + b);
+    var direct=new List<Candidate>();
+    var productSolver=new Search(direct.Add,residues:false,productBands:true);
+    var leaf=new Box(17,Max,[new(b,b),new(a,a),new(c,c),new(d,d)],2);
+    productSolver.Step(leaf,stack);
+    while (stack.Count>0)
+    {
+        var part=stack[^1]; stack.RemoveAt(stack.Count-1); productSolver.Step(part,stack);
+    }
+    Assert(productSolver.Stats.ContainsKey("product band") &&
+        direct.SequenceEqual(new[]{new Candidate(b,f[5],f[6],f[7],f[8])}),"product control "+b);
     if (args.Contains("--primecount"))
     {
         var result = new Verifier(default).Verify(new(b, f[5], f[6], f[7], f[8]));

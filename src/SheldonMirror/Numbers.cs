@@ -150,8 +150,8 @@ public static class Bounds
             long fast = (long)Ceil(Scale * scale, Log(start, 1).Item1);
             cache[start] = r = new(low, high, slow, fast);
         }
-        return (r.Low + (long)((Int128)r.Slow * delta / scale),
-            r.High + (long)(((Int128)r.Fast * delta + scale - 1) / scale));
+        return (r.Low + (long)((Int128)r.Slow * delta >> 60),
+            r.High + (long)(((Int128)r.Fast * delta + scale - 1) >> 60));
     }
     public static (long Low, long High) Analytic(long x) => Enclose(x, x);
     static (long Low, long High) Enclose(long x, long end)
