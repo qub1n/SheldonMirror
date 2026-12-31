@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geometrie Sheldonova zrcadla</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#142d34;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1080px,96%);margin:3vh auto;padding:1rem}h1{font:normal clamp(30px,5vw,52px)/1.1 Georgia;margin:.4em 0}
+h2{font-size:21px;margin:0 0 .4em}p{margin:.5em 0 1em}small,footer{color:#48646c}
+select,button{background:white;border:1px solid #90a4a8;color:inherit;padding:.6em;border-radius:6px;max-width:100%;font:inherit}
+button{cursor:pointer}button[aria-pressed=true]{color:white;background:#164855}header,nav,.legend{display:flex;flex-wrap:wrap;gap:.6em;align-items:center}
+header{margin:1em 0;justify-content:space-between}article{display:grid;grid-template-columns:1.55fr 1fr;gap:1.6em;align-items:center}
+svg{display:block;width:100%;background:#fff;border:1px solid #dddcd6;border-radius:14px}
+.legend{font-size:14px;gap:1.1em;margin:.7em 0}dl{display:grid;grid-template-columns:auto auto;gap:.4em}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+aside{padding:1.2em;background:#ecebe2;border-radius:12px}#check{border-left:4px solid;padding-left:.8em;margin-top:1em}
+input{accent-color:#164855;vertical-align:middle}footer{margin-top:1.4em;font-size:14px}
+@media(max-width:770px){article{grid-template-columns:1fr}main{padding:.5em}}
+</style>
+<main>
+<small>SHELDONOVO ZRCADLO &nbsp; / &nbsp; DVOJCIFERNÉ ZÁPISY</small>
+<h1>Padne pořadí na mřížku?</h1>
+<a style="color:#027b66" href="#solver">Dopočítat zrcadlo se součinem i bez něj ↓</a>
+<p>Vyberte dvojici prvočísel. Přepnutím souřadnic uvidíte, jak se z přípustných pořadí stane čtvercová mřížka číslic.</p>
+<header><select id="pairs" aria-label="Dvojice prvočísel"></select>
+<nav><button id="ranks">Pořadí m, n</button><button id="digits">Číslice e, d</button></nav></header>
+<aside style="margin-bottom:1em;background:#fff2cf"><label><input id="product" type="checkbox" checked> <strong>Zahrnout pravidlo součinu</strong></label><div id="productInfo" aria-live="polite"></div></aside>
+<article><section>
+<svg viewBox="0 0 540 472" id="plane" role="img" aria-label="Mřížka a analytické meze pro vybrané zrcadlo"></svg>
+<div class="legend"><span>● Přípustná dvojice</span><span style="color:#027b66">▰ Analytické meze</span><span style="color:#ac431c">✛ Skutečné pořadí</span></div>
+<label>Přiblížení <input type="range" id="zoom" min="0" max="100" value="0"></label>
+</section>
+<section>
+<h2 id="heading"></h2><p id="about"></p>
+<aside><strong id="formula"></strong><dl id="values"></dl>
+<label><input type="checkbox" id="reveal" checked> Ověřit přesným pořadím</label>
+<div id="check" aria-live="polite"></div></aside>
+<p id="note"></p>
+</section></article>
+<footer>Výpočet používá celočíselné meze pro π(p) a π(q) z experimentu GapStudy a z průchodu GaussianRanks. Kresba je pouze ilustrativní. Přerušovaný kruh v rovině číslic obsahuje celý zelený rovnoběžník.</footer>
+
+<script>
+const data=[
+[89,523,6947,99,891,94,105,883,908,99,891],
+[89,2447,3943,362,538,355,373,538,558,363,547],
+[10,37,73,12,21,6,15,16,24,12,21],
+[477,12011,41047,1440,4296,1432,1462,4284,4332,1440,4296],
+[131799,1250561801,6970726799,62870570,322512630,62869235,62872916,322509021,322516978,62870570,322512630]];
+const id=s=>document.getElementById(s),fmt=x=>x.toLocaleString('cs-CZ',{maximumFractionDigits:4});
+data.forEach(([b,p,q],i)=>id('pairs').add(new Option('b = '+fmt(b)+'   ·   '+fmt(p)+' ↔ '+fmt(q),i)));
+id('pairs').value='2';
+let digit=false;
+function plot(){
+const [b,p,q,n,m,L,H,J,K,an,am]=data[+id('pairs').value];
+const e=Math.floor(m/b),d=m%b,det=b*b-1,R=Math.hypot(H-L,K-J)/(2*(b-1));
+const inverse=(x,y)=>[(b*x-y)/det,(b*y-x)/det];
+const unit=digit?1:b;
+const scale=114*Math.pow(Math.max(1.3,1/R),id('zoom').value/100)/unit;
+const xy=(x,y)=>{const [u,v]=digit?inverse(x,y):[x,y];return [270+scale*(u-(digit?e:m)),228-scale*(v-(digit?d:n))]};
+const line=(a,z,col)=>'<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+z[0]+'" y2="'+z[1]+'" stroke="'+col+'"/>';
+const text=(x,y,t,align='middle')=>'<text x="'+x+'" y="'+y+'" font-size="15" fill="#35525b" text-anchor="'+align+'">'+t+'</text>';
+let s='<defs><clipPath id="frame"><rect x="68" y="24" width="448" height="400"/></clipPath></defs><g clip-path="url(#frame)">';
+const pt=(u,v)=>xy(b*u+v,b*v+u);
+for(let t=-4;t<=4;t++){
+s+=line(pt(e+t,d-5),pt(e+t,d+5),'#d9e3e5')+line(pt(e-5,d+t),pt(e+5,d+t),'#d9e3e5')}
+const poly=[[J,L],[J,H],[K,H],[K,L]].map(v=>xy(...v).join(',')).join(' ');
+s+='<polygon points="'+poly+'" fill="#a5e5ce" fill-opacity="0.72" stroke="#02836c" stroke-width="2"/>';
+const [cx,cy]=xy((J+K)/2,(L+H)/2);
+if(digit)s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+R*scale+'" stroke="#02836c" stroke-dasharray="4 4" fill="none"/>';
+for(let u=e-4;u<=e+4;u++)for(let v=d-4;v<=d+4;v++){
+if(v<0||u<=v||u>=b)continue;
+const [x,y]=pt(u,v);
+s+='<circle cx="'+x+'" cy="'+y+'" r="'+(u===e&&v===d?7:4)+'" fill="#142d34"/>'}
+const product=id('product').checked, a=Math.floor(p/b), c=p%b, P=a*c;
+const selected=product&&(P===m || P===n);
+if(product){
+ const span=5*b, amber='#a05e00';
+ const rule=(pt1,pt2,active)=>line(pt1,pt2,amber).replace('stroke=',(active?'stroke-width="3" ':'stroke-width="2" stroke-dasharray="6 5" ')+'stroke=');
+ s+=rule(xy(P,n-span),xy(P,n+span),P===m);
+ s+=rule(xy(m-span,P),xy(m+span,P),P===n);
+ if(selected)s+='<circle cx="270" cy="228" r="13" stroke="#a05e00" fill="none" stroke-width="2"/>';
+}
+const reveal=id('reveal').checked;
+const legal=(P===m || (P===n && d>0));
+id('productInfo').hidden=!product;
+id('productInfo').innerHTML='V základu '+fmt(b)+' mají čísla '+fmt(p)+' a '+fmt(q)+' stejné dvě číslice v opačném pořadí. Jejich součin je <strong>'+fmt(a)+' × '+fmt(c)+' = '+fmt(P)+'</strong>.<br>'+
+ (legal?'Součin odpovídá '+(P===m?'většímu číslu '+fmt(q)+' (m = '+fmt(m)+')':'menšímu číslu '+fmt(p)+' (n = '+fmt(n)+')')+'.':'Součin neodpovídá ani jednomu přípustnému pořadí ('+fmt(n)+' a '+fmt(m)+').')+
+ (reveal?' π('+fmt(p)+') = '+fmt(an)+', π('+fmt(q)+') = '+fmt(am)+'. '+(legal&&an===n&&am===m?' <strong>Úplné zrcadlo. Správný směr je '+fmt(P===m?q:p)+' → '+fmt(P===m?p:q)+'.</strong>':' <strong>Úplné zrcadlo nevznikne.</strong>'):'')+
+ '<br><small>Okrové přímky vyznačují '+(digit?'be + d = '+fmt(P)+' a bd + e = '+fmt(P):'m = '+fmt(P)+' a n = '+fmt(P))+'. '+(selected?'Plná čára prochází kandidátem.':'Mohou ležet mimo výřez.')+'</small>';
+if(reveal){
+const [x,y]=xy(am,an);
+s+='<path d="M'+(x-10)+' '+y+'h20M'+x+' '+(y-10)+'v20" stroke="#c34d1c" stroke-width="3"/>'}
+s+='</g>'+line([68,424],[516,424],'#59757e')+line([68,24],[68,424],'#59757e');
+const step=unit/Math.pow(10,Math.floor(Math.log10(scale*unit/105)));
+for(let t=-5;t<=5;t++) {
+const x=270+t*step*scale,y=228-t*step*scale;
+if(x>83&&x<495)s+=text(x,448,fmt((digit?e:m)+t*step));
+if(y>35&&y<420)s+=text(60,y+5,fmt((digit?d:n)+t*step),'end')}
+s+=text(520,449,digit?'e':'m')+text(68,18,digit?'d':'n');
+id('plane').innerHTML=s;
+id('digits').setAttribute('aria-pressed',digit);id('ranks').setAttribute('aria-pressed',!digit);
+id('heading').textContent=digit?'Jediný bod v mezích':'Mřížka obrácených pořadí';
+id('about').textContent=digit?'Zelená oblast připouští jedinou celočíselnou dvojici číslic. Z ní dopočítáme kandidáta na obě pořadí.':'Zelený obdélník vymezují odhady počtu prvočísel. Body leží na průsečících dvou šikmých rodin přímek.';
+id('formula').textContent=digit?'e = (bm − n)/(b² − 1), d = (bn − m)/(b² − 1)':'m = eb + d, n = db + e';
+id('values').innerHTML=[['Odhad pro m',fmt(J)+' až '+fmt(K)],['Odhad pro n',fmt(L)+' až '+fmt(H)],['Číslice (e, d)',fmt(e)+' a '+fmt(d)],['Kandidát (m, n)',fmt(m)+' a '+fmt(n)],['Poloměr v číslicích',fmt(R)]].map(([a,z])=>'<dt>'+a+'</dt><dd>'+z+'</dd>').join('');
+const ok=an===n&&am===m;
+id('check').hidden=!reveal;id('check').style.borderColor=ok?'#027b66':'#ac431c';
+id('check').textContent=(ok?'Shoda. ':'Kandidát neprošel. ')+'Skutečná pořadí jsou m = '+fmt(am)+' a n = '+fmt(an)+'.';
+id('note').textContent=R<.5?'Poloměr je menší než ½. Dva různé body celočíselné mřížky jsou od sebe vzdálené alespoň 1.':'Zde samotný poloměr nestačí. Jediného kandidáta určí přesnější zelená oblast.'}
+id('pairs').onchange=()=>{id('zoom').value=0;plot()};
+id('digits').onclick=()=>{digit=true;plot()};id('ranks').onclick=()=>{digit=false;plot()};
+id('zoom').oninput=id('reveal').onchange=id('product').onchange=plot;plot();
+</script>
+<section id="solver" style="margin-top:2em;border-top:1px solid #90a4a8;padding:1.5em 0">
+<h2>Výpočet chybějících číslic</h2>
+<p>Zadejte základ b, první číslici c většího prvočísla a první číslici d menšího indexu. Hledáme p = ab + c a q = cb + a. U jednociferného indexu zadejte d = 0.</p>
+<style>
+#inputs{display:flex;flex-wrap:wrap;gap:12px;align-items:end}#inputs label{display:grid;gap:4px}#inputs input{font:inherit;width:8em;padding:.4em;border:1px solid #90a4a8;border-radius:6px}
+#roots{background:#fff;margin-top:1em;padding:1em;border-radius:12px;line-height:1.8}
+</style>
+<div id="inputs"><label>Základ b<input id="base" type="number" value="10"></label><label>Číslice c<input id="lead" type="number" value="7"></label><label>Číslice d<input id="index" type="number" value="1"></label>
+<button id="usePair">Použít dvojici z grafu</button><button id="exception">Příklad 454</button></div>
+<div id="exact" style="background:#fff2cf;padding:1em;border-radius:12px;margin-top:1em"></div>
+<div id="roots" aria-live="polite"></div>
+<p><small>Odhad vychází z rovnice b·R(ba+c) − R(bc+a) = (b²−1)d. Korekce používá R(x) = li(x) − li(√x)/2. Výsledek nemusí být zrcadlem. U součinové varianty se provádí samostatné ověření sítem pro q ≤ 2 000 000.</small></p>
+</section>
+<script>
+function li(x){
+ const t=Math.log(x);
+ let term=t,sum=.5772156649015329+Math.log(t);
+ for(let j=1;j<=120;j++){sum+=term/j;term*=t/(j+1)}
+ return sum
+}
+function productSolve(b,c,d){
+ const out=id('exact');
+ out.innerHTML='<strong>Přesné řešení se součinem</strong>';
+ let r=b,s=c,u=0,v=1;
+ while(s){const k=Math.floor(r/s);[r,s]=[s,r-k*s];[u,v]=[v,u-k*v]}
+ if(r!==1||!d){out.innerHTML+='<br>Pro dané číslice nevznikne součinové zrcadlo.';return}
+ const inv=(u%b+b)%b, A=(inv*d)%b, B=Math.floor(b*d/c)+1;
+ const P=A*c;
+ out.innerHTML+='<br>Pro první směr zkoušíme pořadí ac u většího čísla. Z rovnice ac = be + d plyne a ≡ '+fmt(inv)+' × '+fmt(d)+' (mod '+fmt(b)+').<br>Menší číslo má pořadí ac v druhé variantě, kde a = ⌊bd/c⌋ + 1.';
+ const tests=[[A,(P-d)/b,'větší'],[B,B*c-b*d,'menší']];
+ for(const [a,e,label] of tests){
+  const n=b*d+e,m=b*e+d,p=a*b+c,q=c*b+a;
+  const title='<br><strong>Součin pro '+label+' číslo</strong> &nbsp; a = '+fmt(a)+', e = '+fmt(e)+'. ';
+  if(!(a>0&&a<c&&e>d&&e<c&&m!==p)){out.innerHTML+=title+'Mimo přípustné meze.';continue}
+  let verdict='Kandidát vyžaduje ověření obou prvočísel a pořadí.';
+  if(q<=2000000){
+   const sieve=new Uint8Array(q+1);
+   for(let j=2;j*j<=q;j++)if(!sieve[j])for(let t=j*j;t<=q;t+=j)sieve[t]=1;
+   let N=0,M=0;
+   for(let t=2;t<=q;t++){if(!sieve[t])M++;if(t===p)N=M}
+   verdict=!sieve[p]&&!sieve[q]&&N===n&&M===m?'Potvrzeno sítem.':'Síto kandidáta vyloučilo.';
+  }
+  out.innerHTML+=title+fmt(p)+' ↔ '+fmt(q)+', pořadí '+fmt(n)+' a '+fmt(m)+'. '+verdict;
+ }
+}
+function solve(){
+ const [b,c,d]=['base','lead','index'].map(k=>id(k).valueAsNumber);
+ const out=id('roots');id('exact').innerHTML='';
+ if(![b,c,d].every(Number.isInteger)||b<3||b>1000000||c<2||c>=b||d<0||d>=b-1){out.textContent='Platí 3 ≤ b ≤ 1 000 000, 2 ≤ c < b, 0 ≤ d < b−1. Použijte celá čísla.';return}
+ productSolve(b,c,d);
+ function root(R){
+  const f=a=>b*R(b*a+c)-R(b*c+a)-(b*b-1)*d;
+  let l=1,h=c-1;
+  if(f(l)>0||f(h)<0)return null;
+  for(let i=0;i<60;i++){let x=(l+h)/2;if(f(x)<0)l=x;else h=x}
+  return [h,(R(b*c+h)-d)/b]
+ }
+ const raw=root(li),fixed=root(x=>li(x)-li(Math.sqrt(x))/2);
+ const line=r=>r?'a ≈ '+fmt(r[0])+', e ≈ '+fmt(r[1]):'Kořen mimo zadané meze.';
+ out.innerHTML='<strong>Obecný odhad bez součinové podmínky</strong><br>Bez korekce &nbsp; '+line(raw)+'<br>S korekcí &nbsp; '+line(fixed);
+ if(!fixed)return;
+ const odd=1-(b*c)%2,a=2*Math.round((fixed[0]-odd)/2)+odd,e=Math.round(fixed[1]);
+ if(!(a>=1&&a<c&&d<e&&e<b)){out.innerHTML+='<br>Kandidát je mimo rozsah číslic.';return}
+ const p=a*b+c,q=c*b+a,n=d*b+e,m=e*b+d;
+ out.innerHTML+='<br><strong>Po zohlednění lichosti q &nbsp; a = '+fmt(a)+', e = '+fmt(e)+'</strong><br>Odhad dvojice &nbsp; '+fmt(p)+' ↔ '+fmt(q)+' · pořadí '+fmt(n)+' ↔ '+fmt(m);
+}
+function setDigits(b,c,d){id('base').value=b;id('lead').value=c;id('index').value=d;solve()}
+id('inputs').oninput=solve;
+id('usePair').onclick=()=>{const [b,p,q,n,m]=data[+id('pairs').value];setDigits(b,Math.floor(q/b),m%b)};
+id('exception').onclick=()=>setDigits(454,421,35);
+solve()
+</script>
+
+</main>
+</html>
