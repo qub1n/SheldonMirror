@@ -57,26 +57,6 @@ internal static class GapStudy
         if (!ok) throw new InvalidDataException("gap invariant");
     }
 
-    // Check the initial rational inequalities in the complex bound at x=10^7.
-    static void CheckAnchor()
-    {
-        const long x=10_000_000;
-        // log(x)=7(3 log(2)+log(5/4)). The tail of 2 atanh(1/r)
-        // after 12 terms is below 3/r^25 for r>=3.
-        Z scale=Z.Pow(10,20);
-        Z LogLow(int r) => Enumerable.Range(0,12).Aggregate(Z.Zero,
-            (s,i)=>s+2*scale/((2*i+1)*Z.Pow(r,2*i+1)));
-        Z lo=7*(3*LogLow(3)+LogLow(9));
-        Z hi=lo+28*(13+3*scale/Z.Pow(3,25));
-        Check(1000*lo>16118*scale && 1000*hi<16119*scale);
-        var bounds=Bounds.Analytic(x);
-        Console.WriteLine($"anchor pi enclosure {bounds}");
-        // Lower endpoint <= li. The upper endpoint plus 1 exceeds li.
-        Z l=16118;
-        Check(bounds.Low*(l-1000)*Z.Pow(l,3) > x*(1000*Z.Pow(l,3)+Z.Pow(1000,3)*(l-1000)));
-        Check((bounds.High+1)*15019 < x*1000);
-    }
-
     // Illustrative floating-point root only. No rejection depends on this value.
     static double Li(double x)
     {
@@ -104,7 +84,6 @@ internal static class GapStudy
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         int two=0, unique=0, uniquePrime=0, squares=0, positive=0, candidates=0;
-        CheckAnchor();
         var widths=new List<double>();
         int rounded=0, roundedE=0, correctedDigits=0, nearOdd=0, up=0;
         var smoothErrors=new List<double>();

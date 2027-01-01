@@ -22,8 +22,6 @@ if (args.Contains("--gap")) { GapStudy.Verify(); return; }
 
 if (args.Contains("--gap-bench")) { GapStudy.Benchmark(); return; }
 
-if (args.Contains("--proof")) { SignProof.Run(); return; }
-
 if (args.Contains("--ratio")) { RatioTest.Run(); return; }
 
 if (args.Contains("--billions")) {

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kolik míst zbývá pro prvočísla?</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#17383b;font:16px/1.48 system-ui,sans-serif}
+main{width:min(100% - 32px,960px);margin:32px auto}h1{font:600 clamp(28px,4.6vw,46px)/1.1 Georgia,serif;letter-spacing:-.03em;margin:8px 0 12px}
+h2{font-size:18px;margin:0 0 12px}p{margin:0 0 14px}small{font-size:12px;letter-spacing:.11em;text-transform:uppercase;font-weight:bold;color:#46716b}
+nav,.steps{display:flex;flex-wrap:wrap;gap:6px;margin:15px 0 18px}
+button{color:inherit;background:white;border:1px solid #c1d3cb;padding:8px 14px;font:600 15px system-ui;border-radius:8px;cursor:pointer}
+button:hover{border-color:#006c5f}button[aria-pressed=true]{color:white;background:#154548;border-color:#154548}
+button:focus-visible{outline:3px solid #a3540e;outline-offset:2px}
+article{display:grid;grid-template-columns:1fr 1.1fr;background:white;border:1px solid #dfe4dc;border-radius:16px;overflow:hidden}
+section{padding:24px}section+section{background:#fbfcfa;border-left:1px solid #dfe4dc}
+#equations{padding:12px 0;border-block:1px solid #e0e5e0;margin:16px 0;font:600 18px/1.7 Consolas,monospace}
+#grid{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;font:600 16px/1.8 Consolas,monospace;text-align:center}
+#grid span{background:#d2f0e2;color:#035848;border-radius:5px}
+#grid .out{background:#ecefeb;color:#69736f;text-decoration:line-through;font-weight:400}
+.steps button{padding:7px 10px;font-size:14px}
+.numbers{display:flex;gap:32px;margin:15px 0}.numbers b{display:block;font:600 36px/1.2 Georgia,serif}
+#verdict{border-left:4px solid #36816f;background:#e8f5ee;padding:14px}#verdict.fail{background:#fff0df;border-color:#bf532c;color:#783116}
+.note{font-size:14px;color:#496763;margin-top:12px}
+@media(max-width:720px){article{display:block}section{padding:16px}section+section{border-left:0;border-top:1px solid #dfe4dc}main{margin:20px auto}}
+</style>
+<main>
+<small>Sheldonovo zrcadlo · pokus se sítem</small>
+<h1>Kolik míst zbývá pro prvočísla?</h1>
+<p>Pořadí se zvýší o jednu pokaždé, když potkáme další prvočíslo. Stačí sledovat úsek mezi oběma čísly.</p>
+<nav aria-label="Volba dvojice">
+<button>107 → 179 · základ 25</button><button>73 → 37 · základ 10</button>
+</nav>
+<article>
+<section>
+<h2>Co vyžaduje součin číslic?</h2>
+<div id="digits"></div>
+<div id="equations"></div>
+<p id="need"></p>
+<h2>Vyberte krok síta</h2>
+<div class="steps" role="group" aria-label="Krok síta">
+<button>Všechna čísla</button><button>Bez sudých</button><button>Bez násobků 2 a 3</button><button>Jen prvočísla</button>
+</div>
+<div aria-live="polite">
+<div class="numbers"><div>Potřebujeme<b id="goal"></b></div><div id="available"></div></div>
+<div id="verdict"></div>
+</div>
+</section>
+<section>
+<h2 id="caption"></h2>
+<p class="note">Každý řádek obsahuje šest čísel. Vyškrtnutá čísla už nemohou být prvočísly.</p>
+<div id="grid"></div>
+<p class="note" id="why"></p>
+</section>
+</article>
+<p class="note">Menší prvočíslo už má svoje pořadí, proto začínáme až za ním. Větší prvočíslo započítáme. Dostatek volných míst sám o sobě shodu nezaručuje.</p>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+const pairs=document.querySelectorAll('nav button'), steps=document.querySelectorAll('.steps button');
+let pair=0, step=2;
+function prime(x){
+  for(let i=2;i*i<=x;i++)if(x%i===0)return false;
+  return x>=2;
+}
+function rank(x){let r=0; for(let i=2;i<=x;i++)if(prime(i))r++; return r;}
+function draw(){
+  pairs.forEach((v,i)=>v.setAttribute('aria-pressed',String(i===pair)));
+  steps.forEach((v,i)=>v.setAttribute('aria-pressed',String(i===step)));
+  const [a,c,b]=pair?[7,3,10]:[4,7,25];
+  const p=a*b+c, q=c*b+a, n=a*c,d=Math.floor(n/b),e=n%b,m=e*b+d;
+  const lo=Math.min(p,q), hi=Math.max(p,q), required=Math.abs(m-n);
+  byId('digits').textContent='Číslo '+p+' má v základu '+b+' číslice '+a+' a '+c+'. Obrácením dostaneme '+q+'.';
+  byId('equations').innerHTML=a+' × '+c+' = '+n+' = '+d+' × '+b+' + '+e+'<br>Po obrácení číslic<br>'+e+' × '+b+' + '+d+' = '+m;
+  byId('need').textContent='Kdyby obě pořadí seděla, muselo by přibýt přesně '+Math.max(m,n)+' − '+Math.min(m,n)+' = '+required+' prvočísel.';
+  byId('goal').textContent=required;
+  byId('caption').textContent='Čísla od '+(lo+1)+' do '+hi+' včetně';
+  const grid=byId('grid'); grid.replaceChildren();
+  let slots=0;
+  for(let i=lo+1;i<=hi;i++){
+    const keep=[true,i%2!==0,i%2!==0&&i%3!==0,prime(i)][step];
+    const v=document.createElement('span'); v.textContent=i;
+    if(keep) slots++; else v.className='out';
+    grid.appendChild(v);
+  }
+  byId('available').innerHTML=(step===3?'Prvočísel':'Volných míst')+'<b>'+slots+'</b>';
+  byId('why').textContent=['Každé číslo je zatím možné místo.','Z každé šestice zůstanou tři lichá čísla.','Z každé šestice zůstanou jen dvě možnosti. I mezi nimi mohou být složená čísla.','Zbývají přesně prvočísla. Každé číslo jsme zkontrolovali zkušebním dělením.'][step];
+  const v=byId('verdict'); v.className=slots<required?'fail':'';
+  if(step===3){
+    const rp=rank(p),rq=rank(q);
+    v.textContent=p+' je '+rp+'. prvočíslo a '+q+' je '+rq+'. prvočíslo. '+(rp===n&&rq===m?'Obě pořadí souhlasí.':'Součin sedí u '+p+', ale pro '+q+' bychom potřebovali pořadí '+m+'.');
+  } else v.textContent=slots<required?'Dvojice je vyloučena. Chybí nejméně '+(required-slots)+' míst. Přesná pořadí nepotřebujeme.':'Zatím je dost míst. Ještě nevíme, kolik z nich skutečně obsadí prvočísla.';
+}
+pairs.forEach((v,i)=>v.onclick=()=>{pair=i;draw()});
+steps.forEach((v,i)=>v.onclick=()=>{step=i;draw()});
+draw();
+</script>
+</html>
