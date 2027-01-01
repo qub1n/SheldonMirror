@@ -18,12 +18,19 @@ Všechny čtyři hodnoty musí být různé. Součin se vztahuje k prvnímu prvo
 
 ## Výsledky a rozsah hledání
 
-| Výpočet | Co ukazují uložená data |
-|---|---|
-| [Hledání se součinem](docs/exact-product.md) | V referenčním výpočtu s oběma prvočísly do miliardy splnilo součin 7 516 kandidátů. Po kontrole druhého pořadí zůstalo jen $73\to37$. |
-| [Katalog zrcadel](docs/mirror-results.md) | V [katalogu do 100 miliard](data/mirrors-100b.csv) je 1 007 dvojic v 1 003 základech. Z nich 1 006 splňuje pouze zrcadlení a jedna i součin. |
+K 1. lednu 2027 jsme našli **1 098 zrcadlových dvojic v 1 094 základech**. Součinovou podmínku splňuje jediná z nich, **$73\to37$ v základu 10**.
 
-Plán vyhledávače pokrývá $\max(p,q)\le10^{18}$, všechny délky a obě orientace. Celý rozsah dosud nebyl prohledán. Samostatný průchod bez součinové podmínky má limit $10^{12}$. [Jak číst záznamy o pokrytí](docs/windows.md#stav-a-export)
+**[Všechna nalezená zrcadla (CSV)](data/mirrors-all.csv)** · **[Prohledané oblasti a stav výpočtu (CSV)](data/searched-spaces.csv)**
+
+Katalog řadí prvočísla vzestupně ($p<q$). Sloupce $n$ a $m$ uvádějí jejich skutečná pořadí. Proto je známé řešení v CSV zapsané jako `10,37,73,12,21`, i když se součin počítá z číslic 73.
+
+| Výpočet | Stav podle uložených výsledků |
+|---|---|
+| [Zrcadla bez požadavku na součin](docs/mirror-bands.md) | Průchod je dokončen do **124 miliard** včetně. Oproti [katalogu do 100 miliard](docs/mirror-results.md) přibylo 91 dvojic. Cílem je $10^{12}$. |
+| [Hlavní hledání se součinem](docs/exhaustive-search-theory.md) | Program dokončil 129 úloh, dalších 27 rozpracoval a 95 dosud nezahájil. Dokončil všechny úlohy pro $\max(p,q)<10^{11}$. Plán sahá do $10^{18}$ včetně a zahrnuje všechny délky i obě orientace. |
+| [Referenční výpočet se součinem](docs/exact-product.md) | S oběma prvočísly do miliardy splnilo součin 7 516 kandidátů. Po kontrole druhého pořadí zůstalo jen $73\to37$. |
+
+V CSV s pokrytím označuje `completed` dokončenou úlohu, `pending` rozpracovanou oblast a `experimental` samostatný experiment. Nezahájené úlohy v souboru nejsou. Rozsahy různých výpočtů se překrývají, proto se jejich pokrytí nesčítá. Úplnost celého hledání zatím nebyla nezávisle ověřena. [Jak číst záznamy o pokrytí](docs/windows.md#stav-a-export)
 
 ## Rychlé ověření
 
