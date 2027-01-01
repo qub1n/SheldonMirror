@@ -1,6 +1,6 @@
 using static System.Math;
 
-// See docs/weil-joint.md. Prints every point after the congruence and parity tests.
+// Prints every point after the congruence and parity tests.
 // A nonzero remainder of the proof is an explicit open case, never a rejection.
 internal static class JointScan
 {

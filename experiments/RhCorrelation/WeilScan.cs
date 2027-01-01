@@ -1,7 +1,7 @@
 using System.Numerics;
 using static System.Math;
 
-// Two digits, 34 <= J <= 64 even, R=1. See docs/weil-intervals.md.
+// Two digits, 34 <= J <= 64 even, R=1.
 internal static class WeilScan
 {
     const long FloorX=220_000_000_000_000;

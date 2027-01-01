@@ -1,6 +1,6 @@
 using static System.Math;
 
-// See docs/pell-strip.md. Coordinates in the unimodular basis (1,t),(0,1).
+// Coordinates in the unimodular basis (1,t),(0,1).
 internal static class PellStrip
 {
     static void Check(bool ok)

@@ -1,72 +1,49 @@
 # SheldonMirror
 
-## Ověřená zrcadla
+Proč právě **73**? Je to 21. prvočíslo a $7\cdot3=21$. Obrácením číslic dostaneme 37, což je 12. prvočíslo. Obrátily se tedy i číslice pořadí.
 
-[Seznam dvojic v CSV](data/mirrors.csv) · [Počty, ověřování a pokusy s permutacemi](docs/mirror-results.md) · [Geometrie a hledání se součinem](docs/mirror-geometry.md)
+SheldonMirror je vyhledávač v C# pro .NET 10. Hledá další takovou dvojici ve všech celočíselných základech od 2. V desítkové soustavě [Pomerance a Spicer dokázali jedinečnost 73](docs/literature.md). **Přes všechny základy zůstává otázka otevřená.**
 
-K 30. prosinci 2026 v 16:39 SEČ jsme ověřili **388 různých dvojic ve 387 základech** včetně kontrolní dvojice 37/73. Z toho 384 pochází z dokončeného průchodu do 10 miliard a čtyři z rozpracovaného pásma nad touto hranicí. Starší datové soubory zůstávají u příslušných experimentů kvůli reprodukovatelnosti.
+## Co hledáme
 
-## Spuštění ve Windows
+V základu $b$ značí $R_b(x)$ obrácení číslic a $P_b(x)$ jejich součin. Funkce $\pi(x)$ počítá prvočísla nejvýše rovná $x$. Hledáme dvě prvočísla $p,q$ a jejich pořadí $n,m$ tak, aby
 
-Vyhledávač v C# pro .NET 10 lze provozovat jako nízkoprioritní službu. [Instalace, ovládání, testy a popis pokrytí](docs/windows.md) · [Export stavu nainstalované služby](windows/Stav.cmd)
+$$
+q=R_b(p),\qquad n=\pi(p)=P_b(p),\qquad m=\pi(q)=R_b(n).
+$$
+
+Všechny čtyři hodnoty musí být různé. Součin se vztahuje k prvnímu prvočíslu, proto záleží na směru. V základu 10 vyhovuje $73\to37$. Opačně by muselo platit $3\cdot7=12$.
+
+## Výsledky a rozsah hledání
+
+| Výpočet | Co ukazují uložená data |
+|---|---|
+| [Hledání se součinem](docs/exact-product.md) | V referenčním výpočtu s oběma prvočísly do miliardy splnilo součin 7 516 kandidátů. Po kontrole druhého pořadí zůstalo jen $73\to37$. |
+| [Katalog zrcadel](docs/mirror-results.md) | V [katalogu do 100 miliard](data/mirrors-100b.csv) je 1 007 dvojic v 1 003 základech. Z nich 1 006 splňuje pouze zrcadlení a jedna i součin. |
+
+Plán vyhledávače pokrývá $\max(p,q)\le10^{18}$, všechny délky a obě orientace. Celý rozsah dosud nebyl prohledán. Samostatný průchod bez součinové podmínky má limit $10^{12}$. [Jak číst záznamy o pokrytí](docs/windows.md#stav-a-export)
+
+## Rychlé ověření
+
+V kořeni repozitáře se sadou .NET 10 SDK spusťte kontrolu známé dvojice a poté přímé hledání do 5 000. První příkaz používá malé síto, druhý nezávislé zkoušení dělitelů. Instalace služby není potřeba.
 
 ```powershell
-dotnet build -c Release
-dotnet run -c Release --project tests/Tests
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -Start
+dotnet run -c Release --project src/SheldonMirror -- verify --base 10 --p 73 --q 37
+dotnet run -c Release --project src/SheldonMirror -- oracle --max 5000
 ```
 
-Příkaz s `-Start` zapne dlouhodobý výpočet včetně automatického startu po restartu. Pravým tlačítkem na ikonu SheldonMirror u hodin lze výpočet vypnout, zapnout nebo změnit počet procesorů. Pro zachování počtu vláken při aktualizaci vynechte `-Threads 1`. Dvojciferná větev využívá [4D mřížku](docs/lattice4.md). Výzkumná verze plánuje celý rozsah do 10¹⁸. Úplné prohledání a nezávislá certifikace zůstávají otevřené.
+První příkaz vrátí `State = control`. Druhý najde právě jednu pětici $(b,p,q,n,m)=(10,73,37,21,12)$.
 
-Výzkumný projekt: hledání dalšího netriviálního Sheldonova zrcadla v jedné poziční číselné soustavě. Chceme překonat dosavadní výpočetní rozsahy **matematickými redukcemi a pravděpodobnostně řízeným numerickým hledáním**, ne pouhým procházením prvočísel.
+[Instalace a provoz ve Windows](docs/windows.md) · [Testy a požadavky na úplnost](docs/search-application-spec.md) · [Licence MIT](LICENSE)
 
-## Definice cíle
+## Jak vyhledávač zmenšuje prostor
 
-Pro celočíselný základ $b\ge 2$ označme $R_b(x)$ obrácení číslic, $P_b(x)$ jejich součin a $\pi(x)$ počet prvočísel nepřevyšujících $x$.
+Pro dvě číslice platí $p=ab+c$ a $q=cb+a$. Matice s řádky $(b,1)$ a $(1,b)$ převádí bod $(a,c)$ na $(p,q)$. Součin $ac=n$ vymezuje v rovině číslic hyperbolu. [Geometrická transformace](docs/mirror-geometry.md) a [přenos po hyperbole](docs/mirror-transfer.md) ukazují, které celočíselné body připadají v úvahu. [Interaktivní diagram](docs/mirror-geometry.html) si stáhněte a otevřete v prohlížeči.
 
-Hledáme čtveřici navzájem různých kladných celých čísel $(p,q,n,m)$, kde:
+- [Základní vztahy](docs/theory.md) vysvětlují meze číslic, délky pořadí a kongruence ve složených základech.
+- [Algoritmus hledání](docs/exhaustive-search-theory.md) odvozuje celočíselné pásy, [4D mřížku](docs/lattice4.md), obracení intervalů a rozklad součinu na číslice.
+- [Přesné meze číslic](docs/rank-digits.md) ukazují, proč zaokrouhlení nestačí a jak [řezy podle pořadí](docs/rank-cuts.md) zúží interval základů.
+- [Průchod bez součinové podmínky](docs/mirror-bands.md) přeskakuje celé skupiny pořadí. [Skóre základů](docs/base-patterns.md) v hlavním hledání ovlivňuje pouze pořadí práce.
+- [Minimum vynechaných prvočísel](docs/dmin.md) měří, kolik prvočísel by bylo třeba vynechat, aby obě pořadí souhlasila. Řešení odpovídá jen nule.
 
-- $p,q$ jsou prvočísla;
-- $q=R_b(p)$;
-- $n=\pi(p)=P_b(p)$;
-- $m=\pi(q)=R_b(n)$.
-
-Referenční řešení je $(73,37,21,12)$ při $b=10$. Cílem je **další** řešení, primárně s $\max(p,q)>10^{12}$. Podmínky případné Janečkovy soutěže bude nutné ověřit podle oficiálních pravidel.
-
-## Zadání pro Codex
-
-**Nynější implementační cíl: úplný vyhledávač do 10^18 v C#.** Začni [implementační specifikací](docs/search-application-spec.md) a [novou matematickou teorií](docs/exhaustive-search-theory.md). Dvojciferný prototyp již neiteruje přes číslici e; navržený globální 4D solver a digitové DP mají pokrýt všechny báze, délky a obě orientace. Celý rozsah zatím nebyl prohledán.
-
-## Dokumentace
-
-Živé statistiky otevřete dvojklikem na ikonu u hodin. [Význam pokrytí a odhadu času](docs/windows.md#statistiky-hledání)
-
-| Dokument | Obsah |
-|---|---|
-| [Přesné meze číslic](docs/rank-digits.md) | Protipříklad k zaokrouhlení, důkaz intervalových filtrů pro každou pozici a měření výkonu |
-| [Geometrie Sheldonových zrcadel](docs/mirror-geometry.md) | Komplexní rovina, diskriminant, součin, [interaktivní aplikace ke stažení](docs/mirror-geometry.html) a kontrola 350 dvojic |
-| [Znaménko qn − pm](docs/mirror-sign.md) | Důkaz pro oddělené dvojice, kontrola malých prvočísel a filtry podle indexu |
-| [Přeskakování skupin pořadí](docs/mirror-bands.md) | Důkaz filtru, vzorek 316 zrcadel a testy výkonu nad 1 a 5 miliardami |
-| [Vliv základu](docs/base-patterns.md) | 111 dvojciferných zrcadel do 400 milionů, četnosti podle velikosti a zbytků základu |
-| [Vzory v 80 zrcadlových dvojicích](docs/mirror-patterns.md) | Nezávislý výpočet do 100 milionů, předpověď číslice pořadí a kontrolní skupina |
-| [Matematická teorie](docs/theory.md) | Nutné podmínky, prvočíselné meze, kongruence, bloková faktorizace a dosavadní výpočty |
-| [Pravděpodobnostní a numerický model](docs/probabilistic-model.md) | Model součinu číslic, Monte Carlo, Riemannova R-funkce, nuly zeta funkce, řízení priorit |
-| [Známé výsledky a kontrolní případy](docs/known-results.md) | Známá řešení, Janečkův výzkum, palindromy a varianty s různými základy |
-| [Rešerše literatury](docs/literature.md) | Nalezená studie AIM271, vědecké práce, přesnější meze a referenční dvojice |
-| [Odhad četnosti dalších řešení](docs/chance-estimate.md) | Model podle báze a velikosti čísel; řádový odhad a test na 60 milionech zápisů |
-| [Přímé dvojciferné hledání](docs/two-digit-direct-search.md) | Algebraická inverze základu, kongruence a experimenty až do 10^18 |
-| [Úplný rozsah do 10^18](docs/exhaustive-search-theory.md) | Eliminace e; celočíselné pásy, 4D mřížka, digitové DP, rigorózní doména |
-| [Zadání hledací aplikace](docs/search-application-spec.md) | C# implementace, milníky a akceptační testy, checkpointy a coverage |
-| [Plán vývoje](docs/roadmap.md) | Milníky, C# architektura, reprodukovatelnost, ověřování a pokrytí prostoru |
-
-## Strategie
-
-1. Odvodit nutné podmínky a přímo dopočítávat části číslic pomocí kongruencí a rozkladu součinu.
-2. Omezovat kandidáty garantovanými mezemi funkce $\pi(x)$ tam, kde jsou dostupné.
-3. Heuristicky řadit kandidáty podle přesnějších numerických aproximací a očekávaných nákladů kontroly.
-4. Výsledek potvrdit nezávislým exaktním výpočtem prvočíselnosti, pořadí a všech digitových podmínek.
-5. Oddělit prokázaně prohledané oblasti od vzorkovaných oblastí.
-
-## Historický stav prototypů před implementací služby
-
-Pracovní matematické poznámky a předběžné experimenty jsou zaznamenány; ještě nebyl nalezen nový netriviální případ. Nový e-free Python prototyp reprodukoval všech 21 dřívějších prvočíselných kandidátů, které byly přesně vyřazeny; testy signed floor-sum, reverse interval DP a malé úplné oracle prošly. Produkční C# implementace ani globální 4D enumerátor dosud nevznikly. Absence nálezu v omezeném experimentu není důkazem neexistence.
+[Kontrolní případy](docs/known-results.md) · [Referenční výpočty a data](docs/experiments.md) · [Literatura](docs/literature.md)

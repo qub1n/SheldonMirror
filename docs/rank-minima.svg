@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="460" viewBox="0 0 1060 460" role="img" aria-labelledby="title description">
+<title id="title">Nejmenší absolutní chyba pořadí podle velikosti</title>
+<desc id="description">Přesná minima od desítek po stovky milionů jsou 7, 8, 2, 26, 31, 24, 53 a 492. Od miliardy známe pouze horní meze.</desc>
+<rect width="1060" height="460" fill="#ffffff"/>
+<rect x="535" y="58" width="508" height="332" rx="8" fill="#fff6e8"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#172e43">
+<text x="24" y="34" font-size="22" font-weight="bold">Nejmenší chyba pořadí po dekádách</text>
+<text x="1036" y="33" text-anchor="end" font-size="15">Bez 73 → 37 · logaritmická stupnice</text>
+<g text-anchor="middle" font-weight="bold" font-size="16">
+<text x="310" y="82" fill="#00685e">Přesná minima</text>
+<text x="789" y="82" fill="#99430c">Pouze horní meze</text>
+</g>
+<path d='M85 380H1038' stroke='#d9e1e6'/><text x='76' y='385' text-anchor='end' font-size='14'>1</text>
+<path d='M85 339H1038' stroke='#d9e1e6'/><text x='76' y='344' text-anchor='end' font-size='14'>10</text>
+<path d='M85 298H1038' stroke='#d9e1e6'/><text x='76' y='303' text-anchor='end' font-size='14'>100</text>
+<path d='M85 257H1038' stroke='#d9e1e6'/><text x='76' y='262' text-anchor='end' font-size='14'>1 000</text>
+<path d='M85 216H1038' stroke='#d9e1e6'/><text x='76' y='221' text-anchor='end' font-size='14'>10 000</text>
+<path d='M85 175H1038' stroke='#d9e1e6'/><text x='76' y='180' text-anchor='end' font-size='14'>100 000</text>
+<path d='M85 134H1038' stroke='#d9e1e6'/><text x='76' y='139' text-anchor='end' font-size='14'>1 000 000</text>
+<polyline points='115,345.35 171,342.97 227,367.66 283,321.99 339,318.85 395,323.41 451,309.30 507,269.63' fill='none' stroke='#007b70' stroke-width='2.5'/>
+<circle cx='115' cy='345.35' r='5' fill='#00685e'/>
+<text x='115' y='334.35' font-size='13' text-anchor='middle' font-weight='bold' fill='#00685e'>7</text>
+<text x='115' y='408' text-anchor='middle' font-size='15'>1</text>
+<circle cx='171' cy='342.97' r='5' fill='#00685e'/>
+<text x='171' y='331.97' font-size='13' text-anchor='middle' font-weight='bold' fill='#00685e'>8</text>
+<text x='171' y='408' text-anchor='middle' font-size='15'>2</text>
+<circle cx='227' cy='367.66' r='5' fill='#00685e'/>
+<text x='227' y='356.66' font-size='13' text-anchor='middle' font-weight='bold' fill='#00685e'>2</text>
+<text x='227' y='408' text-anchor='middle' font-size='15'>3</text>
+<circle cx='283' cy='321.99' r='5' fill='#00685e'/>
+<text x='283' y='310.99' font-size='13' text-anchor='middle' font-weight='bold' fill='#00685e'>26</text>
+<text x='283' y='408' text-anchor='middle' font-size='15'>4</text>
+<circle cx='339' cy='318.85' r='5' fill='#00685e'/>
+<text x='339' y='307.85' font-size='13' text-anchor='middle' font-weight='bold' fill='#00685e'>31</text>
+<text x='339' y='408' text-anchor='middle' font-size='15'>5</text>
+<circle cx='395' cy='323.41' r='5' fill='#00685e'/>
+<text x='395' y='312.41' font-size='13' text-anchor='middle' font-weight='bold' fill='#00685e'>24</text>
+<text x='395' y='408' text-anchor='middle' font-size='15'>6</text>
+<circle cx='451' cy='309.30' r='5' fill='#00685e'/>
+<text x='451' y='298.30' font-size='13' text-anchor='middle' font-weight='bold' fill='#00685e'>53</text>
+<text x='451' y='408' text-anchor='middle' font-size='15'>7</text>
+<circle cx='507' cy='269.63' r='5' fill='#00685e'/>
+<text x='507' y='258.63' font-size='13' text-anchor='middle' font-weight='bold' fill='#00685e'>492</text>
+<text x='507' y='408' text-anchor='middle' font-size='15'>8</text>
+<path d='M557 245.54h12l-6 10z' fill='#99430c'/>
+<text x='563' y='238.54' font-size='13' text-anchor='middle' font-weight='bold' fill='#99430c'>1 520</text>
+<text x='563' y='408' text-anchor='middle' font-size='15'>9</text>
+<path d='M613 254.23h12l-6 10z' fill='#99430c'/>
+<text x='619' y='247.23' font-size='13' text-anchor='middle' font-weight='bold' fill='#99430c'>933</text>
+<text x='619' y='408' text-anchor='middle' font-size='15'>10</text>
+<path d='M669 244.88h12l-6 10z' fill='#99430c'/>
+<text x='675' y='237.88' font-size='13' text-anchor='middle' font-weight='bold' fill='#99430c'>1 578</text>
+<text x='675' y='408' text-anchor='middle' font-size='15'>11</text>
+<path d='M725 228.27h12l-6 10z' fill='#99430c'/>
+<text x='731' y='221.27' font-size='13' text-anchor='middle' font-weight='bold' fill='#99430c'>4 011</text>
+<text x='731' y='408' text-anchor='middle' font-size='15'>12</text>
+<path d='M781 200.32h12l-6 10z' fill='#99430c'/>
+<text x='787' y='193.32' font-size='13' text-anchor='middle' font-weight='bold' fill='#99430c'>19 269</text>
+<text x='787' y='408' text-anchor='middle' font-size='15'>13</text>
+<path d='M837 196.06h12l-6 10z' fill='#99430c'/>
+<text x='843' y='189.06' font-size='13' text-anchor='middle' font-weight='bold' fill='#99430c'>24 477</text>
+<text x='843' y='408' text-anchor='middle' font-size='15'>14</text>
+<path d='M893 154.39h12l-6 10z' fill='#99430c'/>
+<text x='899' y='147.39' font-size='13' text-anchor='middle' font-weight='bold' fill='#99430c'>254 183</text>
+<text x='899' y='408' text-anchor='middle' font-size='15'>15</text>
+<path d='M949 146.10h12l-6 10z' fill='#99430c'/>
+<text x='955' y='139.10' font-size='13' text-anchor='middle' font-weight='bold' fill='#99430c'>404 822</text>
+<text x='955' y='408' text-anchor='middle' font-size='15'>16</text>
+<path d='M1005 112.22h12l-6 10z' fill='#99430c'/>
+<text x='1011' y='105.22' font-size='13' text-anchor='middle' font-weight='bold' fill='#99430c'>2 714 848</text>
+<text x='1011' y='408' text-anchor='middle' font-size='15'>17</text>
+<text x='560' y='441' text-anchor='middle' font-size='16'>Exponent j pro interval 10ʲ ≤ max(p, q) &lt; 10ʲ⁺¹</text></g></svg>

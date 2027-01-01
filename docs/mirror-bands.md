@@ -1,5 +1,7 @@
 # Zrcadla bez součinové podmínky – přeskakování skupin pořadí
 
+Novější [průchod podle obou pořadí](mirror-windows.md) používá pomocný index po 128 prvočíslech a obrací celé bloky číslic. Obsahuje i měření na dvojici miliardových pásem.
+
 [Zmrazený vzorek](../data/mirrors-316.csv) obsahuje 315 dvojic ze služby a kontrolu 37/73. Tři nálezy mají q nad dokončenou hranicí 6 miliard. Vzorek není úplným průchodem do svého maxima. Orientace je p < q, n = π(p), m = π(q), n = R_b(m). Součin nerozhoduje. [Experiment](../experiments/MirrorBands/Program.cs) kontroluje číslice všech řádků, pořadí velkých nálezů přebírá z databáze.
 
 ## 1. Kdy lze přeskočit čtení p
@@ -65,8 +67,6 @@ V celém vzorku je 315 různých základů. Dvakrát se objevuje jen 89. Pro por
 | 5 | 3 | 72 | 82 | 52 |
 
 Váha je součin lokálních faktorů 2 pro liché b a 3/2 pro b nedělitelné třemi, jinak je příslušný faktor 1. Důvodem je determinant b²−1 převodu číslic na prvočísla. Pokud jej dělí r z množiny {2,3}, obě podmínky nedělitelnosti prvočísel r splývají. Při rovnoměrných zbytcích číslic tak podíl přípustných dvojic vzroste z (1−1/r)² na 1−1/r. Model předpokládá srovnatelnou expozici tříd a ignoruje další korelace s pořadími. Odhad je normalizován na pozorovaný počet, není to předpověď absolutního počtu.
-
-Pro 259 z 288 případů platí b² < 4q, pro 283 dokonce stačí b² < 9q. V novější části to je 158 a 172 ze 175. Pro plánování v pásmu (X,Y] proto stojí za test přednostní průchod √X < b < 2√Y s b ≡ ±1 modulo 6. Zbývající oblasti je nutné zachovat. Četnosti samy neříkají, kolik nálezů dostaneme za sekundu.
 
 ## 5. Blokové síto nad miliardou
 

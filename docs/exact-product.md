@@ -37,14 +37,6 @@ Delší zápisy zahrnují 240 trojciferných, 40 čtyřciferných, 5 pěticifern
 
 Nejmenší absolutní chybu +13 má základ 4. Čísla 251 a 239 mají zápisy 3323 a 3233. Pořadí 54 má zápis 312, jeho obrácení 213 je desítkově 39. Skutečné pořadí 239 je 52. Nejnižší relativní chyba je 10 893 / 1 529 584 ≈ 0,712 % pro p = 181 123 a q = 24 380 701 v základu 16 330. V rozmezí 1 % je jedna dvojice, do 5 % dvě a do 10 % devět.
 
-## Co lze říct o přesné shodě
-
-Při rovnoměrném výběru řádku ze získané tabulky je podíl přesných shod 1/7 516 včetně známé kontroly, jinak 0/7 515. To není pravděpodobnost objevu v dosud neprohledané oblasti. Známou kontrolu jsme oddělili před vyhodnocením.
-
-Citlivost jednoduchého modelu lze ukázat vydělením podílu případů v okně ±h počtem celých hodnot 2h+1. Model předpokládá přibližně rovnoměrné rozdělení v okolí nuly. Pro h = 100 vychází asi 1 ku 504 tisícům, pro 1 000 asi 1 ku 752 tisícům a pro 5 000 asi 1 ku 1,93 milionu. Pro h = 10 je odhad nula. Tyto hodnoty ukazují nestabilitu extrapolace. Všech 20 chyb do 1 000 pochází z dvojic s větším prvočíslem pod 100 000. U větších hodnot od 100 milionů do miliardy byla nejmenší absolutní chyba 425 948. Pro budoucí velká čísla nelze tento lokální model spolehlivě použít.
-
-Pouze za předpokladu nezávislých pokusů se stejnou pravděpodobností by z nuly zásahů v 7 515 pokusech vyšla jednostranná 95% horní mez 1 − 0,05^(1/7515) ≈ 0,0399 %. Tento předpoklad tu není doložen. Jde o systematický průchod, jehož skupiny se liší základnou i délkou zápisu. U předchozího [experimentu s tolerancemi](rank-windows.md) byly obě odchylky předem omezené a zkoumaly se jen dvě číslice nad mezí síta. Výsledky nelze přenášet mezi oběma výběry.
-
 ## Reprodukce
 
 Z kořene repozitáře s .NET 10 a Pythonem s NumPy. [Tabulka](../data/exact-product.csv) zahrnuje i kontrolu a obsahuje postupně základ, délku, obě prvočísla, součin rovný π(p), požadované pořadí, skutečné π(q) a rozdíl.

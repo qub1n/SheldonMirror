@@ -32,19 +32,7 @@ To dává přednost například základům $b\equiv\pm1\pmod 6$. Při téměř s
 
 U plné součinové podmínky musí být pro sudé b pořadí součinového prvočísla liché, takže jeho poslední číslice e je lichá. Pro liché b je součin dvou číslic různé parity sudý, d a e mají stejnou paritu a oba ranky jsou sudé. Platí pro dvojciferná netriviální řešení. Žádné tvrzení nevylučuje celý lichý či sudý základ.
 
-## Malé a velké základy
-
-| b | Nálezy | Nálezy na 1 000 základů | Model po normalizaci na 111 |
-|---|---:|---:|---:|
-| 2–999 | 11 | 11,02 | 10,24 |
-| 1 000–4 999 | 22 | 5,50 | 22,17 |
-| 5 000–9 999 | 23 | 4,60 | 21,51 |
-| 10 000–14 999 | 14 | 2,80 | 19,12 |
-| 15 000–19 999 | 17 | 3,40 | 17,74 |
-| 20 000–29 999 | 19 | 1,90 | 16,16 |
-| 30 000–40 000 | 5 | 0,50 | 3,93 |
-
-Výrazný pokles za 20 000 souvisí s limitem 400 milionů, jehož odmocnina je právě 20 000. Vyšší základ už nezvětšuje horní mez prvočísel v průzkumu. Tyto intervaly proto nejsou univerzálním pořadím vhodnosti pro hledání do 10¹⁸.
+## Kolik dvojic pořadí lze vyzkoušet
 
 Pro b a limit N vezměme $R=\pi(\min(N,b^2-1))$, $s=\lfloor R/b\rfloor$, $t=R\bmod b$. Pro pořadí $n=db+e$, $m=eb+d$ potřebujeme $1\le d<e<b$ a $m\le R$. Každé e menší než s dává e−1 možností a e = s nejvýše min(t,s−1). Pro s ≥ 1 tedy přesný počet příležitostí je
 
@@ -52,11 +40,17 @@ $$T_b=(s-1)(s-2)/2+\min(t,s-1).$$
 
 Pro s = 0 je počet nulový. Všechny tyto ranky ukazují na dvojciferná prvočísla, protože i menší pořadí je větší než b. Celkem bylo vyzkoušeno 9 762 340 516 dvojic. Pro další pásmo se odečtou příležitosti pro původní menší limit.
 
-Hrubý model předpokládá, že dvě zbývající podmínky na číslice stojí přibližně faktor $1/b^2$. Násobíme jej výše odvozenými lokálními vahami pro prvočísla do 31,
+## Skóre základu v programu
 
-$$W_b=\frac{T_b}{b^2}\prod_{\substack{r\le31,\ r\ \mathrm{prvočíslo}\\r\mid b^2-1}}\frac r{r-1}.$$
+[BasePriority](../src/SheldonMirror/BasePriority.cs) přiřazuje každému základu součin přes různé prvočíselné dělitele $b^2-1$,
 
-Po normalizaci na pozorovaných 111 případů model rozděluje 74 na liché a 37 na sudé základy. Odhaduje relativní rozdělení, nikoli absolutní počet řešení. Příklad slabiny modelu je 19,86 očekávaných prvočíselných základů oproti 31 skutečným. Větší vzorek je potřeba i kvůli současnému zkoumání více vzorů. Žádná z těchto vah neslouží k uzavírání oblastí.
+$$
+S(b)=\prod_{\substack{r\mid b^2-1\\r\ \text{prvočíslo}}}\frac{r}{r-1}.
+$$
+
+Například pro $b=10$ je $b^2-1=3^2\cdot11$, takže $S(10)=(3/2)(11/10)=1{,}65$. Trojka přispívá jen jednou. [Plánovač](windows.md#přednost-základů-s-vysokým-skóre) používá skóre pro pořadí úloh. Každý základ zůstává v plánu.
+
+[Experiment s četnostmi](mirror-frequency-100b.md) používá pro srovnání různě širokých intervalů váhu $(T_b/b^2)\prod_{r\mid b^2-1,\ r\le31}r/(r-1)$, kde $r$ probíhá pouze prvočísla. Omezení $r\le31$ patří jen k tomuto experimentu.
 
 ## Reprodukce
 
@@ -66,5 +60,4 @@ Po normalizaci na pozorovaných 111 případů model rozděluje 74 na liché a 3
 dotnet build experiments/RankPrediction -c Release
 experiments/RankPrediction/bin/Release/net10.0/RankPrediction.exe --bases | Set-Content -Encoding ascii data/mirror-k2-400m.csv
 python experiments/RankPrediction/bases.py
-python experiments/RankPrediction/inverse.py
 ```

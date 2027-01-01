@@ -1,4 +1,4 @@
-// Finite checks for docs/determinant-growth.md. No search coverage is claimed.
+// Finite checks of the two-digit determinant. See docs/determinant-bound.md for notation. No search coverage is claimed.
 static void Check(bool value)
 {
     if (!value) throw new InvalidOperationException("Arithmetic check failed");

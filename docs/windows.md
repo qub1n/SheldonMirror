@@ -1,5 +1,7 @@
 # SheldonMirror ve Windows
 
+[Instalace a testy](#instalace-a-testy) · [Statistiky hledání](#statistiky-hledání) · [Stav a export](#stav-a-export) · [Použitá matematika](#použitá-matematika-a-omezení)
+
 ## Ovládání
 
 Po přihlášení vyhledejte v oznamovací oblasti ikonu „i“ s popiskem SheldonMirror. Může být schovaná pod šipkou. Klikněte pravým tlačítkem.
@@ -16,6 +18,10 @@ Změna režimu služby vyžaduje potvrzení správce. Samotné Stop-Service pone
 Windows odděluje služby od plochy. Služba zapíše nález do databáze, logu a souboru found-*.txt. Ikona kontroluje tyto soubory po 10 sekundách i po novém přihlášení a odešle oznámení jednou na uživatelský profil. Doručení závisí na nastavení oznámení Windows. Kontrolní 73/37 je výslovně odlišené od nového objevu. Všichni místní uživatelé mohou číst data služby.
 
 ## Statistiky hledání
+
+U minima vynechání ukazuje **Po řezech** pokrytí prostoru po prvních osmi úrovních dvojciferných řezů a **Celkem** pokrytí včetně těchto úvodních eliminací. **Aktivní K** klesá s ověřenými nálezy. Původní limit je k dispozici po najetí na aktivní limit a také v posledním sloupci. [Podrobnosti výpočtu](dmin.md#dynamické-zužování)
+
+Záložka **Minimum vynechání** ukazuje [výsledky po dekádách](dmin.md). Zelené body spojují hotová minima, oranžové trojúhelníky označují horní meze. Svislá osa zobrazuje $D+1$ v logaritmickém měřítku, aby bylo vidět i nulu. Vodorovná osa uvádí exponent dolní hranice dekády. Služba ukládá stav do %ProgramData%\SheldonMirror\search.db.dmin a samostatný výpočet do %LocalAppData%\SheldonMirror\dmin. Karta načte oba zdroje i po zastavení služby. Samostatně ji otevře [Minimum.cmd](../windows/Minimum.cmd).
 
 Okno každé dvě sekundy načte konzistentní snímek SQLite pouze pro čtení. Řádek aktivní úlohy ukazuje pásmo maxima obou prvočísel, délku zápisu a základ dalšího boxu při posledním checkpointu. Podržením myši nad základem zobrazíte intervaly číslic. Volba **Všechny úlohy** zahrnuje i čekající a dokončené oblasti.
 
@@ -36,6 +42,13 @@ dotnet run -c Release --project tests/TrayTests
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -BuildOnly
 Copy-Item build\install\SheldonMirror\primecount.exe tests\Tests\bin\Release\net10.0
 dotnet run -c Release --project tests/Tests -- --primecount
+```
+
+### Instalace služby
+
+Následující příkaz zaregistruje službu a rovnou spustí dlouhodobý výpočet včetně automatického startu po restartu Windows.
+
+```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows\Install.ps1 -Start -Threads 1
 ```
 
@@ -53,15 +66,25 @@ V záložce **Kandidáti se součinem** jsou vyřazené dvojice seřazeny vzestu
 
 Ve statistikách je pod hlavním plánem samostatná záložka **Zrcadla bez součinu**. Sloupce p a q jsou prvočísla, π(p) a π(q) jejich skutečná pořadí. Přepínač **Číslice v základu b** zobrazí tyto čtyři sloupce jako seznamy hodnot číslic. Základ, součin a rozdíl zůstávají desítkové. Odchylka je menší z hodnot |součin − pořadí| / pořadí pro obě prvočísla. Rozdíl používá stejné pořadí a zachovává znaménko. Přepínač **Nejmenší odchylka první** seřadí dvojice vzestupně. Vysvětlení koncové nuly je v nápovědě u π(q).
 
-[Samostatný průchod](../src/SheldonMirror/MirrorSweep.cs) postupuje po pásmech do 100 tisíc, milionu, 10 milionů, 100 milionů, miliardy, 10 miliard a 100 miliard, nejvýše po mez zvoleného plánu. Při nejméně dvou vláknech dostane průchod polovinu nastaveného počtu zaokrouhlenou dolů, nejvýše šest. Při jediném vlákně se střídá přibližně 300 ms průchodu bez součinu se dvěma sekundami hlavního výpočtu. Síto se po restartu znovu vytvoří v paměti, pozice v průchodu se načte z databáze. Pro miliardu má pole prvočísel velikost 256 MiB.
+Ve verzi `mirror-general-1` služba přiděluje všechna nastavená vlákna [obecnému průchodu](../src/SheldonMirror/MirrorSweep.cs) do bilionu, nejvýše po mez zvoleného plánu. Specializované hledání se součinem a minimum vynechání zůstávají pozastavené i po restartu. Jejich uložené pozice zůstávají k dispozici. Po vyčerpání rozsahu se služba zastaví. Stejný režim lze na samostatné databázi spustit příkazem `resume --mirrors-only --db CESTA --threads 12`.
 
-Při paralelním hledání se zbývající základy rozdělí do šesti skupin podle zbytku po dělení šesti. První skupina naváže v rozpracovaném základu přesně od uloženého pořadí, ostatní začnou následujícími základy. Pole Lanes v mirror_progress obsahuje šest samostatných pozic. Nálezy a všechny pozice se ukládají v jedné transakci. Tray ukazuje nejnižší rozpracovaný základ. Dokončení pásma vyžaduje dokončení všech skupin. Při nižším počtu vláken se stejné skupiny zpracují postupně. Příprava sdíleného síta probíhá jednou na jednom vlákně.
+Průchod řadí dvojici tak, že p < q, a ověřuje obrácení obou prvočísel a většího pořadí m na menší n. Součin číslic je v obou směrech stejný. Pro shodu s n musí navíc platit obrácení n na m, protože při obrácení m může zmizet koncová nula. Pro shodu s m se do ověření předá obrácená čtveřice (q,p,m,n). [Verifier](../src/SheldonMirror/Verifier.cs) ověří prvočísla, číslice a pořadí. Součinové nálezy najdete mezi Sheldonovými kandidáty, ostatní dvojice na kartě Zrcadla bez součinu. Při nedostupném ověření nebo nesouladu s pořadím ze síta je záznam `unresolved`. Historický průchod, který součinové shody odfiltroval, se při přechodu na tuto verzi neopakuje.
 
-Pro p < q a n < m procházíme větší pořadí m a počítáme n obrácením číslic m. Stejně jako v [průzkumu](mirror-patterns.md) stačí jeden směr, takže m smí končit nulou. Pokud obrácení menšího n dává větší m, nemohlo se zkrátit a opačný směr funguje také. Pro m < 2b je buď m jednociferné, nebo má tvar [1,d]. Při d > 0 nemůže být obrácené číslo menší, při d = 0 je n = 1 a prvočíslo 2 nemůže vytvořit dvojici s větším zrcadlem. Proto stačí b ≤ π(meze)/2. Dvě různá prvočísla musejí mít obrácené číslice a s pořadími tvořit čtyři různá čísla. Součin nesmí odpovídat žádnému pořadí.
+Od verze `mirror-trillion-1` navazuje služba na [dokončených 100 miliard](mirror-frequency-100b.md) od pořadí 4 118 054 814. První nové pásmo pro větší prvočíslo je (100 000 000 000, 101 000 000 000]. Menší prvočíslo může ležet i v dřívějších pásmech. V `search.log` uvádí řádek `mirror sweep` dokončenou hranici, její pořadí, další cíl a šířku pásma. Během zpracování pásma se mění pozice uvnitř `mirror_progress`, dokončená hranice se zvýší až po průchodu všemi částmi. Hodnota `limit` na řádku `schedule` označuje hranici priority úloh se součinem.
 
-Služba ověřuje i jednotlivé příklady z obou starších průzkumů podle nově vytvořeného síta. Do tabulky mirrors se každý případ uloží jednou podle (b,p,q). Nálezy se zapisují do search.log a do exportu mirrors.csv. Původní oznámení zůstávají určena pro plné řešení a kontrolu. Záznam mirror_progress má vlastní kontrolní součet. Nálezy z průzkumů nezvyšují pokrytí průchodu. Nálezy z ověřování hlavního plánu se mohou objevit i mimo rozsah samostatného průchodu. Údaje o pokrytí hlavního plánu se na zrcadla bez součinu nevztahují.
+Pro každou novou dvojici intervalů prvočísel se vytvoří tolik skupin, kolik vláken je přiděleno průchodu. Základy se rozdělí podle zbytku po dělení počtem skupin. Po obnovení určuje krok délka uloženého pole Lanes v mirror_progress. Rozpracovanou dvojici intervalů tedy služba dokončí se stejným rozdělením základů i při změně počtu vláken. Nálezy a všechny pozice se ukládají v jedné transakci. Tray ukazuje nejnižší rozpracovaný základ. Dokončení pásma vyžaduje dokončení všech skupin.
 
-Blokový průchod používá [přesný filtr podle krajních číslic](mirror-bands.md). U delších skupin pořadí přeskakuje binárním hledáním mezery mezi přípustnými hodnotami q. Checkpoint stále obsahuje skutečný základ a další pořadí k prověření. Pořadí základů se nemění.
+Verze `local-bands-1` využívá stejná vlákna i při přípravě síta nad miliardou. Prvočísla z dílčích sít spojuje podle hodnoty. V součinové větvi používá seznam přípustných číslic a společné meze pro poslední dvě číslice. [Princip, měření a reprodukce](local-bands.md)
+
+Verze `rank-tables-1` sdílí tabulku rozkladů mezi prefixy, obrací delší pořadí po řádcích a přeskakuje intervaly základů podle mezí získaných ze síta. [Odvození a porovnání obou větví](rank-tables.md)
+
+Verze `rank-crossings-1` ověřuje krátká okna tříciferných prvočísel před načtením celé tabulky a sdílí meze pro poslední tři číslice v součinové větvi. [Výsledky včetně pásma 33 001 až 161 246](rank-crossings.md)
+
+Pro p < q a n < m procházíme větší pořadí m a počítáme n obrácením číslic m. Stejně jako v [průzkumu](mirror-patterns.md) stačí jeden směr, takže m smí končit nulou. Pokud obrácení menšího n dává větší m, nemohlo se zkrátit a opačný směr funguje také. Pro m < 2b je buď m jednociferné, nebo má tvar [1,d]. Při d > 0 nemůže být obrácené číslo menší, při d = 0 je n = 1 a prvočíslo 2 nemůže vytvořit dvojici s větším zrcadlem. Proto stačí b ≤ π(meze)/2. Dvě různá prvočísla musejí mít obrácené číslice a s pořadími tvořit čtyři různá čísla. Při shodě součinu a obrácení pořadí v příslušném směru se dvojice uloží mezi součinové kandidáty v tabulce `hits`.
+
+Služba ověřuje i jednotlivé příklady z obou starších průzkumů podle nově vytvořeného síta. Do tabulky mirrors se každá dvojice bez součinové shody uloží jednou podle (b,p,q). Tyto nálezy se zapisují do search.log a do exportu mirrors.csv. Původní oznámení zůstávají určena pro plné řešení a kontrolu. Záznam mirror_progress má vlastní kontrolní součet. Nálezy z průzkumů nezvyšují pokrytí průchodu. Nálezy z ověřování hlavního plánu se mohou objevit i mimo rozsah samostatného průchodu. Údaje o pokrytí hlavního plánu se na zrcadla bez součinu nevztahují.
+
+Oba průchody používají [přesné meze číslic a obrácení bloků pořadí](mirror-bands.md). Do miliardy čtou ze stávající tabulky prvočísel. U dvojciferných pořadí pomáhá pro q pomocná tabulka po 128 prvočíslech. U delších pořadí se může změnit pořadí kontrol uvnitř skupiny. Checkpoint leží za poslední celou skupinou nebo na dalším neprověřeném pořadí při vzestupném průchodu.
 
 Když celé pásmo q leží pod b², průchod přes indexy využije [meze pro D − A](mirror-geometry.md). Nejprve zkontroluje obrácené číslo vůči hranicím bloku 1024 pořadí, potom teprve čte konkrétní prvočíslo. Stejné checkpointy platí pro oba postupy.
 
@@ -73,11 +96,11 @@ Pro m = hb + d, kde h má t číslic, je n = d·b^t + rev(h). Omezíme d tak, ab
 
 [Zkratka pro malé bloky](rank-digits.md#poslední-číslice-součinu) je aktivní pouze v hlavním hledání se součinem. Počty použití eviduje databáze ve statistikách úloh pod názvy `residue pairs` a `residue block`. Průchod bez součinové podmínky tento filtr nepoužívá.
 
-### Rozdělení práce a přednost rozsahů do 100 miliard
+### Kombinovaný režim CLI a přednost rozsahů do 100 miliard
 
-[Plánovač](../src/SheldonMirror/SearchSchedule.cs) přepočítá počty při změně nastavení.
+[Plánovač](../src/SheldonMirror/SearchSchedule.cs) se používá při ručním spuštění bez `--mirrors-only`. Při aktivním hledání minima vynechání (`--dmin`) vyhradí dvě vlákna z celkového limitu a následující tabulka se vztahuje na zbytek. Při limitu 12 tak zbývá 10 vláken. Pokud jsou dostupná jen dvě vlákna, jedno dostane minimum vynechání. Při limitu jednoho vlákna se výpočty střídají.
 
-| Limit vláken | Menší pásma | Dvě číslice se součinem | Skóre | Bez součinu |
+| Vlákna po odečtení D min | Menší pásma | Dvě číslice se součinem | Skóre | Bez součinu |
 |---:|---:|---:|---:|---:|
 | 10 | 2 | 2 | 1 | 5 |
 | 11 | 3 | 2 | 1 | 5 |

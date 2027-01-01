@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Runtime.Intrinsics;
 using static System.Math;
 
-// See docs/dirichlet-mirror.md. All ranges in d are half-open.
+// All ranges in d are half-open.
 // Writes the entire list after the congruence filters, before testing ranks.
 internal static class CharacterScan
 {

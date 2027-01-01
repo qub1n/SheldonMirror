@@ -1,6 +1,8 @@
 # Od předpovědi číslic k bezpečnému zúžení hledání
 
-Původní [logaritmický odhad](mirror-patterns.md) je pro obecná dvojciferná zrcadla vyvrácený. Pro přísný cíl se součinem z toho neplyne ani protipříklad, ani důkaz. [Produkční filtr](../src/SheldonMirror/RankDigits.cs) používá přesné identity a intervaly. Obě orientace p,q zůstávají přípustné.
+[Řezy podle pořadí](rank-cuts.md) využívají tyto meze pro přímý výpočet základů a číslic. Dokument uvádí důkaz, kontroly a měření verze `rank-cuts-1`.
+
+Odhad $e\approx c/(a/d+\log(c/a))$ může po zaokrouhlení vyloučit skutečné zrcadlo. [Produkční filtr](../src/SheldonMirror/RankDigits.cs) používá přesné identity a intervaly. Obě orientace p,q zůstávají přípustné.
 
 ## Protipříklad a kontrola zaokrouhlení
 
@@ -21,24 +23,7 @@ $$S < \log(c/a) < S+\frac{2z^{65}}{65(1-z^2)}.$$
 
 Dosazení těchto racionálních mezí dává $1193.6425 < c/(a/d+\log(c/a)) < 1193.6437$. [Test](../tests/Tests/RankDigitTests.cs) bez plovoucí čárky ověřuje hranice zaokrouhlení 1193,5 a 1194,5. Výsledkem zaokrouhlení je 1194, ale správně je 1193. Nový intervalový filtr pro dané p,q,c ponechá samotné 1193.
 
-## Jak odvodit ostatní číslice
-
-Pro empirické srovnání v této části řadíme p < q. Z aproximace $c/e-a/d\approx\log(c/a)$ dostaneme
-
-$$d\approx\frac{a}{c/e-\log(c/a)},\qquad e\approx\frac{c}{a/d+\log(c/a)}.$$
-
-Pro a a c řešíme $f_d(a)\approx f_e(c)$ s $f_r(x)=x/r-\log x$. Na větvi $x>r$ je derivace $1/r-1/x>0$, takže při existenci kořene stačí bisekce. Přesnost zaokrouhlení viz [skript](../experiments/RankPrediction/inverse.py).
-
-| Chybějící číslice | Zásahy v původních 67 | Zásahy v rozšířených 111 |
-|---|---:|---:|
-| a | 51 | 60 |
-| c | 30 | 37 |
-| d | 67 | 111 |
-| e | 67 | 109 |
-
-Jde o predikce ze tří ostatních číslic. V rozšířeném vzorku selhalo e v základech 17 366 a 23 479. Protipříklad v základu 30 378 má q nad limitem 400 milionů, takže v tabulce není. Ani bezchybný výsledek d v konečném vzorku neopravňuje k vyřazování.
-
-### Přesný vztah pro čtyři číslice
+## Přesný vztah pro čtyři číslice
 
 Nyní připouštíme obě orientace. Pišme $p=ab+c$, $q=cb+a$, $n=db+e$, $m=eb+d$, $u=\pi(p)/p$, $v=\pi(q)/q$. Řešením soustavy pro d a e dostáváme
 
@@ -103,8 +88,6 @@ $$b = \frac{P(ac)-c}{a}.$$
 Výsledek musí být celé číslo větší než obě číslice. Tím je splněna součinová podmínka pro p, avšak prvočíselnost q a zrcadlení pořadí vyžadují zvláštní ověření. Například P(21) = 73 dává pro číslice 7 a 3 základ 10. U libovolné pevné posloupnosti kladných číslic délky alespoň dvě je hodnota zápisu přísně rostoucím polynomem v b. Proto i tam existuje nejvýše jeden základ pro daný součin a uspořádání číslic. Výpočet P(t) může být sám nákladný.
 
 Je-li známo pořadí n, musí navíc n mod b = ac mod b. Když také |n−ac| < b, jde společně o postačující test rovnosti, protože jediný násobek b v otevřeném intervalu (−b,b) je nula. Ve [111 dvojciferných případech](../data/mirror-k2-400m.csv) splnila kongruenci z 222 orientací pouze 73 v základu 10. Ve víceciferných případech se objevují i falešné shody.
-
-Ve sjednocení obou průzkumů po odstranění duplicit a plného řešení je 123 dvojic. Nejmenší relativní odchylka součinu od skutečného pořadí je 450 964 / 16 063 609, tedy přibližně 2,81 % pro 296 316 973 v základu 17 366. Pouze tři ze 246 orientací mají odchylku do 10 %. Jde o popis omezeného vzorku, nikoli odhad pravděpodobnosti dalšího řešení.
 
 ## Poslední číslice součinu
 

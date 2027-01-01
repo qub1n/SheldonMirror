@@ -1,6 +1,6 @@
 using static System.Math;
 
-// See docs/weil-intervals.md. The floating-point proposal is always checked.
+// The floating-point proposal is always checked.
 internal static class WeilExtension
 {
     static readonly Z S=Z.One<<96;

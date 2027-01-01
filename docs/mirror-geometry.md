@@ -1,5 +1,7 @@
 # Geometrie zrcadel a meze pro D − A
 
+Navazující [přenos po hyperbole](mirror-transfer.md) ukazuje, jak najít obě krajní číslice z prefixu pořadí a součinu vnitřních číslic.
+
 [Interaktivní diagram](mirror-geometry.html) otevřete po stažení v prohlížeči. První dvě dvojice v základu 89 ukazují, jak se liší ověřené zrcadlo od kandidáta, který projde analytickým filtrem.
 
 **Hlavní výsledek.** Pro známou dvojici obrácených dvojciferných prvočísel v základu $b\ge14$ s $q\le10^{18}$ určuje analytický odhad nejvýše jeden možný pár obrácených pořadí. Důkaz používá kruh o poloměru menším než ½ v rovině číslic. Zůstává nutné ověřit, že předpovězená pořadí jsou skutečná. Praktické zrychlení průchodu přes indexy využívá opačný směr a přesné meze ze síta.
@@ -82,7 +84,7 @@ V soustavě 89 pro $p=2447,q=3943$ dostaneme jedinou možnost $n=362,m=538$. Sku
 
 ## 3. Dva diskriminanty a imaginární část
 
-Matice číslic $X=\begin{pmatrix} c&a\\ e&d\end{pmatrix}$ má determinant $K=cd-ae$ a diskriminant charakteristického polynomu $(c-d)^2+4ae>0$. V našem dvojciferném vzorku nebyl nikdy úplným čtvercem. Nepoužíváme to jako podmínku. Kvadratická forma $(cx+ay)(ex+dy)$ má naopak diskriminant vždy $K^2$, což je identita.
+Matice číslic $X=\begin{pmatrix} c&a\\ e&d\end{pmatrix}$ má determinant $K=cd-ae$ a diskriminant charakteristického polynomu $(c-d)^2+4ae>0$. Kvadratická forma $(cx+ay)(ex+dy)$ má naopak diskriminant vždy $K^2$, což je identita.
 
 Skutečně záporný diskriminant získáme z geometrické otázky, jak dobře lze vektory prvočísel a indexů ztotožnit jediným násobkem. Kvadratický polynom
 
@@ -105,34 +107,7 @@ $$
 
 Pro dvě číslice je navíc $qn-pm=(b^2-1)K$ a $D-A=2K/(e^2-d^2)$. Znaménko je rozebráno [samostatně](mirror-sign.md). Filtr připouští obě znaménka.
 
-### Jednotná mez pro imaginární část
-
-Pro $10^7\le p<q\le10^{18}$ platí $|Y|<2/5$ i bez požadavku zrcadlení. Důkaz používá jen rozložení prvočísel. Pro $x\ge10^7$ v této doméně a $L=\ln x$ nejprve platí
-
-$$
-L-1.1 < x/\pi(x) < L-1.
-$$
-
-V počátečním bodě [CheckAnchor](../experiments/MirrorBands/GapStudy.cs) ověří $16.118<L<16.119$ a $664473\le\operatorname{li}(10^7)<664919$ pomocí racionálních mezí. Odtud plyne $x/(L-1)+x/L^3<\operatorname{li}(x)<x/(L-1.1)$ v tomto bodě. Levá rezerva roste, neboť její derivace je $1/[L(L-1)^2]-1/L^3+3/L^4>0$. Pravá rezerva má derivaci $(0.1L-1.21)/[L(L-1.1)^2]>0$. Konečně $E(x)<x/L^3$, neboť $(1.95L^2+3.9L+19.5)e^{-L/2}$ od počátečního bodu klesá a je tam menší než 1. Nyní stačí dosadit Bütheho meze.
-
-Označme $t=m/n$, $u=\ln t$, $w=p/n>15$ a $\delta=q/m-w$. Pak $Y=\delta/(2\cosh u)$. Při $\delta<0$ máme $\delta>\ln(q/p)-0.1>-0.1$. V opačném případě
-
-$$
-\delta<\ln(q/p)+0.1=u+\ln(1+\delta/w)+0.1\le u+\delta/15+0.1.
-$$
-
-Proto $Y<15(u+0.1)/(28\cosh u)<2/5$. Poslední krok plyne z $\cosh u\ge(23+14u^2)/24$ (Taylorova řada a $u^4\ge2u^2-1$). Kvadratický polynom $56(23+14u^2)/24-75(u+0.1)$ je kladný, má záporný diskriminant a kladný vedoucí koeficient.
-
-### Co to mění na odhadu D − A
-
-Platí přesně $D-A=\delta/\sinh(\ln t)$. Pro $r=q/p$ tak máme v téže doméně další meze
-
-$$
-\frac{\ln r-0.1}{\sinh(\ln t)}<D-A<
-\frac{\ln r+0.1}{\sinh(\ln t)}.
-$$
-
-Při náhradě $\delta$ hodnotou $\ln r$ získáme odhad. U 350 případů klesl medián absolutní chyby z 0,06170 při použití $\ln r/\sinh(\ln r)$ na 0,00270 při použití $\ln r/\sinh(\ln t)$. Druhý odhad vyžaduje poměr indexů. Největší chyba dosáhla 0,4865. Proto tento vztah nelze používat jako přesnou rovnici.
+Pro $x\ge10^7$ a $L=\ln x$ dávají [Dusartovy meze (6.6)](https://arxiv.org/pdf/1002.0442#page=9) omezení $L-1.1<x/\pi(x)<L-1$. V [experimentu s hyperbolami](hyperbola-selection.md) slouží k omezení rozsahu interpolace.
 
 ## 4. Soustava rovnic a výjimečnost 37 ↔ 73
 
@@ -173,41 +148,6 @@ Mezi $cb$ a $q$ přibylo alespoň jedno prvočíslo a nejvýše tolik, o kolik s
 [ProductBand](../src/SheldonMirror/ProductBand.cs) používá obě orientace ve společném stromu úloh. Jeho první číslice v uloženém pořadí patří vždy prvočíslu, jehož index má být součin. Při výpočtu přejde k uspořádání $p<q$. Levnější [výpočet ze zbytků](../src/SheldonMirror/LastDigit.cs) dostává přednost. Nová větev zpracuje nejvýše 48 dvojic $(b,c)$ na oblast. Zkusí nejprve dosavadní meze, při potřebě zpřesnění použije síto do $10^7$ nebo celočíselný obal $\pi(q)/q$. S obalem připustí až dvě hodnoty v každé orientaci. Je-li možností víc, předá celou oblast původnímu algoritmu ještě před odesláním prvního kandidáta. Meze 48 a dvě hodnoty řídí cenu výpočtu. Nemění pokrytí.
 
 Všechny návrhy podléhají stejnému ověření prvočísel a pořadí. Dokončení oblasti se řídí stavem společné fronty. Přesné $\pi(cb)$ ve velkých základech algoritmus pro každou číslici nepočítá. Otevřená ověření zůstávají evidována zvlášť.
-
-### Spojitá relaxace bez součinu
-
-Po nahrazení $\pi$ funkcí $R$ eliminujeme $e$,
-
-$$
-G(a)=bR(ba+c)-R(bc+a)-(b^2-1)d=0,\qquad
-e=\frac{R(bc+a)-d}{b}.
-$$
-
-Pro $R=\operatorname{li}$ má $G$ na $[1,c-1]$ kladnou derivaci $b^2/\ln(ba+c)-1/\ln(bc+a)$. Existuje tedy nejvýše jeden reálný kořen v rozsahu. Pro pravé zrcadlo platí bezpečně $-E(q)<G(a)<bE(p)$. Odtud při existenci kořene $a_0$ dostáváme
-
-$$
-a_0-\frac{E(q)\ln q}{b^2-1}< a <
-a_0+\frac{bE(p)\ln p}{b^2-1}.
-$$
-
-Na úseku od $a$ ke kořeni totiž $G'(x)>(b^2-1)/\ln(bx+c)$. Pro $a<a_0$ je $bx+c<q$, pro $a>a_0$ je $bx+c\le p$. Meze vyjadřují asymetrii chyby. Pro skutečný výběr používá experiment přímou intervalovou inverzi níže.
-
-Čistě numerické srovnání na 325 dvojciferných případech se známými $b,c,d$ dalo tyto počty správně předpovězených dvojic $(a,e)$.
-
-| Metoda | Úspěch |
-|---|---:|
-| $R(x)=\operatorname{li}(x)$, obě číslice zaokrouhlené na nejbližší celé | 134 |
-| Totéž, $a$ zaokrouhleno nahoru | 297 |
-| $R(x)=\operatorname{li}(x)-\operatorname{li}(\sqrt{x})/2$, nejbližší celé | 324 |
-| Poslední odhad, $a$ zaokrouhleno na nejbližší celé s lichým $cb+a$ | 325 |
-
-Korekce zachycuje hlavní příspěvek druhých mocnin prvočísel. U základu 454 a $c=421,d=35$ vyjde $a\approx384.4125$ a $e\approx38.0157$. Podmínka lichosti $q$ vybírá $385$ místo $384$. Všechny výsledky jsou měření na známých nálezech, nikoli předpověď na nezávislé populaci. K odmítnutí kandidáta numerický odhad nepoužíváme.
-
-### Proč někdy zbývá více kandidátů
-
-[Recover](../experiments/MirrorBands/GapStudy.cs) začne intervalem $cb+1\le q\le cb+c-1$ a mezemi pro $\pi(q)$ získá všechna přípustná $e$. Pro každé z nich zná $n=db+e$. Binárním dělením vyloučí levé části, kde horní mez $\pi(ab+c)$ nedosahuje $n$, a pravé části, kde je dolní mez větší než $n$. Stačí monotónnost samotné $\pi$. U zbytku zpětně překontroluje obě meze. Pokud je dvojice skutečná, při daném $d$ je $e$ jednoznačné už proto, že rozdíl možných hodnot $q$ je menší než $b$, zatímco různé hodnoty $eb+d$ se liší nejméně o $b$.
-
-Z 325 známých zrcadel mělo 286 jediného kandidáta, 37 dva, jedno tři a jedno čtyři. Všech 42 přebytečných možností se lišilo jen v $a$. U 41 vyšlo sudé prvočíslo větší než 2. Zbyla dvojice 57 a 75 dělitelná třemi. Platí to pro tento vzorek. Přesné ověření pořadí zůstává nezbytné.
 
 ## 5. Bezpečné meze pro algoritmus
 

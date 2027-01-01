@@ -1,8 +1,6 @@
 # Přímé odvození základu u dvojciferného Sheldonova zrcadla
 
-29. 12. 2026. Výzkumné rozšíření [matematické teorie](theory.md) a [pravděpodobnostního modelu](chance-estimate.md).
-
-**Výsledek:** našli jsme přesnou algebraickou redukci, která umožňuje lokalizovat základ pomocí dvou jednorozměrných monotónních inverzí a jedné lineární kongruence. Experimentální implementace vyřadila všechny nalezené kandidáty v níže přesně vymezených podoblastech. Není to důkaz neexistence další čtveřice ani certifikát úplného pokrytí všech základů či celočíselných velikostí. Matematické intervaly jsou rigorózní v deklarovaném rozsahu, ale prototyp je počítá numericky s rezervami, nikoli certifikovanou intervalovou aritmetikou.
+[Referenční experiment](../experiments/two-digit/she_direct.py) lokalizuje základ dvěma monotónními inverzemi a kongruencí. Zkoumal orientaci $p<q$ a omezenou první číslici. Používá aritmetiku s plovoucí řádovou čárkou, takže neposkytuje certifikát pokrytí. [Hlavní algoritmus](exhaustive-search-theory.md) zpracovává oba směry a dopočítává $e$ bez smyčky.
 
 ## 1. Fundamentální identita
 
@@ -45,7 +43,7 @@ Jde jen o hrubou asymptotiku; úzké intervaly se odvozují z explicitních mez�
 
 ## 2. První inverze: lokalizace b ze známých a,d
 
-Pracujeme v oblasti q = max(p,q) = M, X≤q<U, a≤A. Nutná mez baze z [předchozí teorie](chance-estimate.md) je
+Pracujeme v oblasti q = max(p,q) = M, X≤q<U, a≤A. Nutná mez základu z [odvození domény](exhaustive-search-theory.md) je
 
     sqrt(X)<b<sqrt(U ln U).
 
@@ -176,34 +174,9 @@ Soubor [direct-two-digit-candidates.csv](../data/direct-two-digit-candidates.csv
 
 Pro nižší prvočísla kontrolujeme výpočet SymPy primepi (prvních šest kandidátů nižšího běhu), dále vlastní jednoduchou C++ implementací Lehmerova algoritmu. Nezávisle byla produkována správná známá π(10^9)=50847534 a π(10^12)=37607912018; vybrané kandidáty byly porovnány se SymPy. C++ implementace je určena pro menší p z těchto experimentů, nikoli pro π(q) až do 10^18.
 
-## 5. Co to říká o pravděpodobnostním modelu?
+## 5. Reprodukce
 
-Algebra ukazuje, že přípustné základy jsou seskupené do úzkých intervalů kolem specifických a/d a přípustné (e,b) tvoří aritmetickou mřížku. To dramaticky snižuje výpočetní náklady. Samotné zrychlení ale nezvyšuje matematický počet existujících řešení.
-
-Zavedli jsme jednoduchou kontrolu hypotézy rovnoměrného rozložení reziduální třídy b modulo a/g vzhledem k intervalům H. Pro každý neprázdný interval se jako modelový počet celočíselných b použila jeho šířka dělená a/g.
-
-| Oblast | Modelový počet bodů mřížky | Skutečný počet |
-|---|---:|---:|
-| První běh | 3941,15 | 3891 |
-| Druhý běh | 4870,28 | 4876 |
-
-V agregátu tedy tato dílčí část modelu sedí přibližně na procenta; neposkytuje důkaz nějaké dramaticky zvýšené četnosti řešení. Neověřuje korelace prvočíselnosti ani přesnou rovnost obou π.
-
-Zopakování [dřívější integrace](chance-estimate.md) s filtrem a≤4096 a q>p pro první tři dekády od 10^12 zachycuje modelově přibližně 38,2 %, 35,9 % a 33,8 % očekávaných případů z dvojciferné větve. Pro a≤512 v dalších dekádách od 10^15 přibližně 20,7 %, 19,3 %, 18,2 %. Tyto podíly jsou váhy modelové, nikoli měřítko certifikovaného pokrytí vyhledávacího prostoru.
-
-Jako nezávislé hrubé porovnání lze 21 reálných prvočíselných kandidátů v explicitních intervalech vážit 1/(E(p)*E(q)), pokud by obě přesná pořadí byla podmíněně rovnoměrná a nezávislá v mezích. Takto vychází modelová suma 6,5·10^-9 v první a 9,3·10^-11 ve druhé oblasti. To je asi 3–4násobek odpovídajících dílčích hodnot předchozího spojitého modelu, nikoli důkaz vyšší pravděpodobnosti o řády; obě metody mají neurčité a nekalibrované předpoklady. Nulový exaktní počet v těchto oblastech není překvapivý.
-
-## 6. Další matematické směry
-
-- Oddělit a pokrýt opačnou orientaci p>q.
-- Pro rozšíření velmi velkých a testovat parametrizaci pomocí dvojice d,e a inverze p=prime(n), q=prime(m), kde a=(b*p−q)/(b²−1), c=(b*q−p)/(b²−1) a ac=d*b+e. To vede k přesné rovnici (b*p−q)*(b*q−p)=(d*b+e)*(b²−1)^2. Hledat přísné monotónní intervaly pro b a přímo dopočítat a,c; může to snížit počet větví pro velké vedoucí číslice.
-- Převést úzké téměř lineární intervaly b(e) na celočíselný problém mřížky a zkusit vyhledat ony body bez procházení všech e.
-- Před tvrzením o úplném pokrytí implementovat certifikované výpočty li, E, jejich inverzí a směrované zaokrouhlování, rozšířit referenční testy. Dosud je tento prototyp experimentální numerická implementace, i když vychází z rigorózních mezí.
-- Zatím není důvod utrácet velký výpočetní rozpočet. Naopak cílené ověřování matematicky strukturovaných oblastí lze provádět i na běžném CPU.
-
-## 7. Reprodukce
-
-Pracovní prototypy: [she_direct.py](../experiments/two-digit/she_direct.py), [she_direct_oracle.py](../experiments/two-digit/she_direct_oracle.py), [she_lehmer.cpp](../experiments/two-digit/she_lehmer.cpp). Python se SciPy/NumPy a SymPy; C++ slouží pouze k nezávislému exaktnímu ověření prvočíselného pořadí. Produkční C# implementace dosud nevznikla.
+Pracovní prototypy: [she_direct.py](../experiments/two-digit/she_direct.py), [she_direct_oracle.py](../experiments/two-digit/she_direct_oracle.py), [she_lehmer.cpp](../experiments/two-digit/she_lehmer.cpp). Python se SciPy/NumPy a SymPy; C++ slouží pouze k nezávislému exaktnímu ověření prvočíselného pořadí.
 
 ```bash
 cd experiments/two-digit
@@ -213,4 +186,3 @@ python she_direct.py 1000000000000000 1000000000000000000 512
 g++ -O3 -std=c++17 she_lehmer.cpp -o she_lehmer
 # Vložit menší p z CSV, jejichž přesné pořadí chceme nezávisle ověřit.
 ```
-
