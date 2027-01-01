@@ -20,6 +20,19 @@ class Program
                 ServiceBase.Run(new MirrorService(path, threads)); return 0;
             }
             if (threads < 1 || threads > Environment.ProcessorCount) throw new ArgumentException("threads");
+            if (mode == "dmin-wide")
+            {
+                LowPriority();
+                return SkipCommand.Wide(max ?? Max, Option("out") ?? SkipReport.DefaultFolder,
+                    TimeSpan.Parse(Option("time-limit") ?? "00:00:15"), Option("db"));
+            }
+            if (mode == "dmin")
+            {
+                LowPriority();
+                return SkipCommand.Run(checked((int)(max ?? 9_999_999)),
+                    int.Parse(Option("max-skip") ?? "1000"), Option("out") ?? SkipReport.DefaultFolder,
+                    Option("time-limit") is { } time ? TimeSpan.Parse(time) : null);
+            }
             if (mode == "oracle")
             {
                 foreach (var c in Verifier.Oracle((int)(max ?? 5000))) Console.WriteLine(c);
@@ -43,7 +56,9 @@ class Program
             }
             if (mode is not ("plan" or "search" or "resume" or "benchmark"))
             {
-                Console.WriteLine("plan|search|resume|status|export|verify|oracle|benchmark [--db PATH] [--max N] [--threads N] [--time-limit hh:mm:ss] [--stop-on-first]");
+                Console.WriteLine("dmin [--max N] [--max-skip K] [--out DIR] [--time-limit hh:mm:ss]");
+                Console.WriteLine("dmin-wide [--max N] [--db PATH] [--out DIR] [--time-limit hh:mm:ss]");
+                Console.WriteLine("plan|search|resume|status|export|verify|oracle|benchmark [--db PATH] [--max N] [--threads N] [--time-limit hh:mm:ss] [--stop-on-first] [--mirrors-only]");
                 return 2;
             }
             if (mode == "benchmark")
@@ -60,7 +75,8 @@ class Program
             using var stop = new CancellationTokenSource();
             Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
             if (Option("time-limit") is { } limit) stop.CancelAfter(TimeSpan.Parse(limit));
-            db.Run(threads, stop, args.Contains("--stop-on-first"));
+            if (args.Contains("--mirrors-only")) db.RunMirrors(threads,stop.Token);
+            else db.Run(threads, stop, args.Contains("--stop-on-first"), args.Contains("--dmin"));
             Console.WriteLine($"elapsed={timer.Elapsed} peak={Process.GetCurrentProcess().PeakWorkingSet64}");
             return 0;
         }

@@ -3,6 +3,58 @@ using Z = System.Numerics.BigInteger;
 using System.Text.Json;
 
 void Assert(bool ok, string s = "failed") { if (!ok) throw new Exception(s); }
+if (args.Contains("--dmin"))
+{
+    MinimumSkipTests.Run();
+    Console.WriteLine("D_min OK");
+    return;
+}
+if (args.Contains("--transfers"))
+{
+    ResidueTests.BenchmarkLocal(int.Parse(args[Array.IndexOf(args,"--transfers")+1]),true,true);
+    return;
+}
+if (args.Contains("--crossings"))
+{
+    MirrorTests.Profile(int.Parse(args[Array.IndexOf(args,"--crossings")+1]),true);
+    return;
+}
+if (args.Contains("--tables"))
+{
+    ResidueTests.BenchmarkLocal(int.Parse(args[Array.IndexOf(args, "--tables")+1]),true);
+    return;
+}
+if (args.Contains("--profile-pass"))
+{
+    MirrorTests.Profile(int.Parse(args[Array.IndexOf(args, "--profile-pass")+1]));
+    return;
+}
+if (args.Contains("--tile-pass"))
+{
+    MirrorTests.BenchmarkPass(int.Parse(args[Array.IndexOf(args, "--tile-pass")+1]));
+    return;
+}
+if (args.Contains("--local-bands"))
+{
+    ResidueTests.BenchmarkLocal(int.Parse(args[Array.IndexOf(args, "--local-bands")+1]));
+    return;
+}
+if (args.Contains("--tile-sieve"))
+{
+    MirrorTests.BenchmarkSieve(int.Parse(args[Array.IndexOf(args, "--tile-sieve")+1]));
+    return;
+}
+if (args.Contains("--mirror-windows"))
+{
+    MirrorTests.BenchmarkWindows(int.Parse(args[Array.IndexOf(args, "--mirror-windows")+1]));
+    return;
+}
+if (args.Contains("--cuts"))
+{
+    System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+    ResidueTests.Benchmark(int.Parse(args[Array.IndexOf(args, "--cuts") + 1]), cuts: true);
+    return;
+}
 if (args.Contains("--residues"))
 {
     ResidueTests.Benchmark(int.Parse(args[Array.IndexOf(args, "--residues") + 1]));
@@ -38,7 +90,9 @@ if (args.Contains("--scores"))
         Console.WriteLine($"{b.Axes[0]} {BasePriority.Best(b.Axes[0])} {t.Elapsed}");
     return;
 }
+MinimumSkipTests.Run();
 ResidueTests.Check();
+RankCutTests.Run();
 MirrorTests.Run();
 ScoreTests.Run();
 RankDigitTests.Run();
@@ -212,11 +266,42 @@ if (args.Contains("--snapshot"))
     {
         original.Open(); backup.Open();
         original.BackupDatabase(backup);
+        using var select = backup.CreateCommand();
+        select.CommandText = "SELECT b,p,q,n,m FROM hits";
+        using var reader = select.ExecuteReader();
+        int replayed = 0;
+        while (reader.Read())
+        {
+            long b = reader.GetInt64(0), p = reader.GetInt64(1);
+            if (p < 17) continue;
+            var candidate = new Candidate(b, p, reader.GetInt64(2), reader.GetInt64(3), reader.GetInt64(4));
+            var digits = Digits(p, b).Reverse().ToArray();
+            // Keep the replay local even for very large bases or long digit vectors.
+            Range64 Near(long v, int width, int min = 1) =>
+                new(Math.Max(min, v-width), Math.Min(b-1, v+width));
+            Range64[] axes = digits.Length == 2
+                ? [new(b,b), Near(digits[0],300,2), Near(digits[1],100,2), new(1,b-2)]
+                : [new(b,b), .. digits.SkipLast(1).Select((v,i) => Near(v, i<digits.Length-4 ? 0 : 3)),
+                    Near(digits[^1],16)];
+            int seen = 0;
+            var search = new Search(hit => { if (hit == candidate) seen++; });
+            List<Box> pending = [new(17,Max,axes,digits.Length)];
+            while (pending.Count > 0)
+            {
+                var part = pending[^1];
+                pending.RemoveAt(pending.Count-1);
+                search.Step(part,pending);
+            }
+            Assert(seen == 1, "snapshot candidate " + candidate);
+            replayed++;
+        }
+        Console.WriteLine($"Replayed {replayed} checkpoint candidates");
     }
     using var replica = new Ledger(copy);
     Console.WriteLine("Snapshot " + replica.Status());
     replica.Plan(null);
-    replica.Run(1, new CancellationTokenSource(500));
+    replica.Run(2, new CancellationTokenSource(TimeSpan.FromSeconds(10)));
+    Assert(!replica.Status().Contains("running") && !replica.Status().Contains("error"), "snapshot resume");
 }
 string config = Path.Combine(tmp, "threads.txt");
 File.WriteAllText(config, "1");

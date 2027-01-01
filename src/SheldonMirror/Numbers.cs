@@ -124,6 +124,18 @@ public static class Bounds
     // The error bound uses the largest sqrt and smallest log on the entire bin.
     record struct Segment(long Low, long High, long Slow, long Fast);
     [ThreadStatic] static Dictionary<long, Segment>? cache;
+    // Both endpoints are inside a previously computed segment. Reuse
+    // its monotone affine bounds without evaluating any new logarithms.
+    internal static Range64 CachedBand(long lo, long hi, Range64 fallback)
+    {
+        if (lo<=Limit || cache==null) return fallback;
+        long size = 1L << (System.Numerics.BitOperations.Log2((ulong)lo)-10);
+        long start = lo & -size;
+        if (hi>=start+size || !cache.TryGetValue(start,out var r)) return fallback;
+        long lower = r.Low + (long)((Int128)r.Slow*(lo-start)>>60);
+        long upper = r.High + (long)(((Int128)r.Fast*(hi-start)+(1L<<60)-1)>>60);
+        return new(Math.Max(fallback.L,lower),Math.Min(fallback.H,upper));
+    }
     // On one cached segment both affine bounds have slope >= this value.
     // The returned integer is in units of 1/2^20.
     public static long LowerSlope(long lo, long hi)

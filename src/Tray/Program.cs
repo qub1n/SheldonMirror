@@ -11,6 +11,11 @@ static class Program
     static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args is ["--dmin"])
+        {
+            Application.Run(new StatisticsForm(Path.Combine(Data, "search.db"), showSkips: true));
+            return;
+        }
         if (args.Length == 1 && args[0] is "on" or "off")
         {
             try

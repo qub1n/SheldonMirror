@@ -9,10 +9,11 @@ public readonly record struct SweepLane(long Base, long Rank);
 public sealed partial class MirrorSweep
 {
     const int Legacy = 1_000_000_000;
-    public const long LimitQ = 100_000_000_000;
+    public const long LimitQ = 1_000_000_000_000;
     readonly long limit;
     readonly bool[] composite = new bool[1 << 18];
     int[] primes = new int[16384];
+    PrimeTile? initial;
     int available;
     int sieved = 1, count, previous;
     public bool ReferencesChecked { get; private set; }
@@ -26,6 +27,10 @@ public sealed partial class MirrorSweep
         // Finished v1 checkpoints used Target == Done at the old cap.
         if (Cursor.Done == Legacy && limit > Legacy && Cursor.Width == 0)
             Cursor = new(Legacy, Math.Min(limit, 10L*Legacy), DoneRank: 50_847_534, Width: Legacy);
+        // A completed tiled checkpoint has no next target. Keep the exact
+        // rank and tile width so the first new interval is (Done, Done+Width].
+        if (Cursor.Width > 0 && Cursor.Done == Cursor.Target && Cursor.Done < limit)
+            Cursor = Cursor with { Target = limit };
     }
 
     void Extend(int target)
@@ -58,10 +63,19 @@ public sealed partial class MirrorSweep
     public static bool Qualifies(Candidate c)
     {
         var (b, p, q, n, m) = c;
-        if (p >= q || n >= m || p == m || p <= b || Reverse(p, b) != q ||
-            Reverse(q, b) != p || Reverse(m, b) != n) return false;
+        return p < q && n < m && p != m && p > b && Reverse(p,b) == q &&
+            Reverse(q,b) == p && Reverse(m,b) == n;
+    }
+
+    // The sweep supplies a qualified pair with p<q. The product is invariant
+    // under digit reversal, but the rank reversal can lose a trailing zero.
+    internal static Candidate? ProductMatch(Candidate c)
+    {
+        var (b, p, q, n, m) = c;
         long product = Product(p, b);
-        return product != n && product != m;
+        if (product == n && Reverse(n,b) == m) return c;
+        if (product == m && Reverse(m,b) == n) return new(b,q,p,m,n);
+        return null;
     }
 
     int RankAt(int x)
@@ -103,7 +117,11 @@ public sealed partial class MirrorSweep
             }
             if (Cursor.Width > 0) { TileStep(found, workers, duration - timer.Elapsed, token); continue; }
             if (sieved < Cursor.Target) { Extend((int)Cursor.Target); continue; }
-            if (available == 0) available = RankAt((int)Cursor.Target);
+            if (initial == null)
+            {
+                available = RankAt((int)Cursor.Target);
+                initial = new PrimeTile(primes, available, Cursor.Target);
+            }
             long b = Cursor.Base;
             if (b > available / 2)
             {
@@ -114,6 +132,7 @@ public sealed partial class MirrorSweep
                     primes = [];
                 }
                 else Cursor = new(Cursor.Target, Math.Min(Math.Min(limit, Legacy), Cursor.Target * 10));
+                initial = null;
                 available = 0;
                 continue;
             }
@@ -124,29 +143,10 @@ public sealed partial class MirrorSweep
 
     SweepLane LegacyChunk(SweepLane lane, int stride, List<Candidate> found)
     {
-        int b = (int)lane.Base, m = Math.Max((int)lane.Rank, Math.Max(previous + 1, b + 1));
-        // Small chunks keep cancellation and checkpoint latency bounded.
-        for (int i = 0; i < 32768 && m <= available; i++, m++)
-        {
-            int n;
-            if (m < (long)b * b)
-            {
-                int e = m / b, d = m % b;
-                if (d >= e) { m = (e + 1) * b - 1; continue; }
-                n = d * b + e;
-            }
-            else
-            {
-                long reversed = Rev(m, b);
-                if (reversed >= m) continue;
-                n = (int)reversed;
-            }
-            int p = primes[n], q = primes[m];
-            if (p <= b || (q - p) % (b - 1) != 0 || Rev(p, b) != q) continue;
-            Candidate hit = new(b, p, q, n, m);
-            if (Qualifies(hit)) found.Add(hit);
-        }
-        return m > available ? new(b+stride, 1) : new(b, m);
+        // Only q must exceed the preceding milestone. p can be anywhere
+        // in the table, including an earlier band.
+        lane = lane with { Rank = Math.Max(lane.Rank, previous+1) };
+        return ScanTile(initial!, initial!, lane, stride, found);
     }
 
     // One residue class per lane. Only the first inherits a partially scanned
@@ -161,7 +161,9 @@ public sealed partial class MirrorSweep
             Cursor = c with { Base = next.Base, Rank = next.Rank };
             return;
         }
-        var lanes = c.Lanes ?? Enumerable.Range(0, 6)
+        // Avoid a second, nearly empty parallel batch (e.g. six lanes on
+        // five workers). A restored checkpoint retains its original stride.
+        var lanes = c.Lanes ?? Enumerable.Range(0, workers)
             .Select(i => new SweepLane(c.Base + i, i == 0 ? c.Rank : 1)).ToArray();
         var nextLanes = new SweepLane[lanes.Length];
         var results = new List<Candidate>[lanes.Length];

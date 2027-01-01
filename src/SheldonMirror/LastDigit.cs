@@ -46,34 +46,94 @@ public partial class Search
 
     // Only the small fixed-base leaves use this shortcut. Check the
     // leading digit of the padded reversed rank before forming p and q.
-    bool ResidueBlock(Box box, long l, long h, long j, long t)
+    bool ResidueBlock(Box box, long l, long h, long j, long t, Range64 rho)
     {
         var x = box.Axes;
         long b = x[0].L, volume = 1;
-        for (int i = 1; i < x.Length; i++)
+        if (tables && localBands && rankCuts &&
+            ProductTable.TryVisit(box,l,h,j,t,rho,digits=>Evaluate(box,b,digits),transfers))
+        {
+            Mark("product table");
+            return true;
+        }
+        for (int i = 1; i < box.K; i++)
         {
             volume *= x[i].Width + 1;
-            if (volume > 1024) return false;
+            if (volume > (localBands && rankCuts ? 4096 : 2048)) return false;
+        }
+        var last = x[box.K];
+        if (localBands && rankCuts && volume*(last.Width+1)>1024 &&
+            LocalPairs(box, l, h, j, t, rho, volume, digits => Evaluate(box,b,digits)))
+        {
+            Mark("local pairs");
+            return true;
+        }
+        if (volume > 2048) return false;
+        bool cut = volume * (last.Width + 1) > 1024;
+        if (cut)
+        {
+            if (!rankCuts) return false;
+            // Sieve lookups are cheaper than wide density arithmetic.
+            if (box.To > Limit && (volume > 1024 || last.Width < 16)) return false;
+            long minPrefix = 1;
+            for (int i = 1; i < box.K; i++) minPrefix *= x[i].L;
+            Int128 spread = box.To <= Limit ? last.Width :
+                ((Int128)rho.Width * box.To + rho.H * last.Width) >> 32;
+            if (spread / minPrefix >= 4096 / volume) return false;
         }
         long w = 1;
         while (w <= l / b) w *= b;
         if (h / b >= w) return false;
-        Mark("residue block");
+        Mark(cut ? "prefix cut" : "residue block");
         long low = j / w, high = Math.Min(b - 1, t / w);
-        if (low <= high) Walk(1, 1, stackalloc long[box.K]);
+        if (low <= high) Walk(1, 1, 0, stackalloc long[box.K]);
 
-        void Walk(int i, long product, Span<long> digits)
+        void Walk(int i, long product, long prefix, Span<long> digits)
         {
-            long end = Math.Min(x[i].H, h / product);
-            for (long v = x[i].L; v <= end; v++)
+            if (i < box.K)
+            {
+                long first = x[i].L, end = Math.Min(x[i].H, h / product);
+                if (cut && i == box.K-1)
+                {
+                    // Bound x from l <= product*x*c <= h before visiting a prefix.
+                    long minPair = (l+product-1)/product;
+                    first = Math.Max(first, (minPair+last.H-1)/last.H);
+                    end = Math.Min(end, h/product/last.L);
+                }
+                for (long v = first; v <= end; v++)
+                {
+                    digits[i-1] = v;
+                    Walk(i+1, product*v, prefix*b+v, digits);
+                }
+                return;
+            }
+            // p = p0+c, n = product*c. A prefix can have a much
+            // narrower rank window than the entire original box.
+            Range64 range = cut ? PrefixRange(prefix*b, product, last, rho, l, h)
+                                : new(last.L, Math.Min(last.H, h/product));
+            for (long v = range.L; v <= range.H; v++)
             {
                 long n = product * v;
-                digits[i - 1] = v;
-                if (i < box.K) { Walk(i + 1, n, digits); continue; }
-                if (n < l) continue;
-                if (ReversedInRange(n, b, low, high, j, t)) Evaluate(box, b, digits.ToArray());
+                if (n < l || !ReversedInRange(n, b, low, high, j, t)) continue;
+                digits[i-1] = v;
+                Evaluate(box, b, digits.ToArray());
             }
         }
         return true;
+    }
+
+    internal static Range64 PrefixRange(long p0, long product, Range64 c, Range64 rho, long l, long h)
+    {
+        if (p0+c.H <= Limit)
+        {
+            l = Math.Max(l, Pi.Value[p0+c.L]);
+            h = Math.Min(h, Pi.Value[p0+c.H]);
+        }
+        else
+        {
+            l = Math.Max(l, (long)(((Int128)(p0+c.L)*rho.L + RankDigits.Unit-1)>>32));
+            h = Math.Min(h, (long)(((Int128)(p0+c.H)*rho.H)>>32));
+        }
+        return new(Math.Max(c.L, (l+product-1)/product), Math.Min(c.H, h/product));
     }
 }

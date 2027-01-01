@@ -5,24 +5,38 @@ using static System.Math;
 // A value interval (Low, High]. Ranks are global, offsets are local.
 // The two active intervals can be regenerated from a checkpoint without
 // materializing the full prime table. Each page holds 2^18 offsets.
-internal sealed class PrimeTile(long low, long high, long before)
+internal sealed partial class PrimeTile(long low, long high, long before)
 {
     const int Bits = 18, Size = 1 << Bits;
     readonly List<int[]> pages = [];
+    readonly int[]? oneBased;
     readonly long origin = low;
     long sieved = low;
     int count;
     // Half-open value intervals for blocks of consecutive local ranks.
     // Filled once before the tile is shared by the search lanes.
     const int RankBits = 10;
-    int[] cuts = [];
+    const int WindowBits = 7;
+    int[] cuts = [], windows = [];
+    long slope, residualLow, residualHigh;
     public long First => before + 1;
     public long Last => before + count;
     public long High => high;
     public bool Ready => sieved == high;
 
+    // The initial survey already holds a one-based table through its target.
+    // Borrow it during this band, without allocating a second copy.
+    internal PrimeTile(int[] primes, int available, long target) : this(0, target, 0)
+    {
+        oneBased = primes;
+        count = available;
+        sieved = target;
+        BuildIndex();
+    }
+
     public long At(long rank)
     {
+        if (oneBased != null) return oneBased[rank];
         int i = (int)(rank - First);
         return origin + pages[i >> Bits][i & (Size - 1)];
     }
@@ -38,6 +52,24 @@ internal sealed class PrimeTile(long low, long high, long before)
         int block = (int)(rank-First) >> RankBits;
         long offset = value-origin;
         return offset >= cuts[block] && offset < cuts[block+1];
+    }
+
+    // Sample every 128th prime for the short, consecutive runs of q.
+    // Keep the smaller 1024-rank index for the scattered probes on p.
+    internal (long Low, long High) Window(long first, long last)
+    {
+        int i = (int)(first-First) >> WindowBits, j = (int)(last-First) >> WindowBits;
+        return (origin+windows[i], origin+windows[j+1]-1);
+    }
+
+    int[] Boundaries(int bits)
+    {
+        int blocks = ((count-1) >> bits)+1;
+        var index = new int[blocks+1];
+        for (int i=0; i<blocks; i++)
+            index[i] = (int)(At(First+((long)i << bits))-origin);
+        index[blocks] = (int)(At(Last)-origin+1);
+        return index;
     }
 
     // The caller knows that At(right) >= value.
@@ -66,39 +98,64 @@ internal sealed class PrimeTile(long low, long high, long before)
         for (long x = start; x <= end; x++)
         {
             if (composite[x-start]) continue;
-            if ((count & (Size-1)) == 0) pages.Add(new int[Size]);
+            if ((count & (Size-1)) == 0) pages.Add(new int[Min(Size,high-origin)]);
             pages[count >> Bits][count & (Size-1)] = (int)(x-origin);
             count++;
         }
         sieved = end;
-        if (Ready && count > 0)
+        if (Ready) BuildIndex();
+    }
+
+    void BuildIndex()
+    {
+        if (count == 0) return;
+        cuts = Boundaries(RankBits);
+        windows = Boundaries(WindowBits);
+        if (count < 8192) return;
+        // For each consecutive window enclose k*r - P_r by opposite
+        // endpoints. The choice of integer k only affects tightness.
+        slope = (At(Last)-At(First)+count/2)/(count-1);
+        if (slope is <1 or >64) { slope=0; return; }
+        residualLow = long.MaxValue;
+        residualHigh = long.MinValue;
+        for (int i=0; i<windows.Length-1; i++)
         {
-            int blocks = ((count-1) >> RankBits)+1;
-            cuts = new int[blocks+1];
-            for (int i=0; i<blocks; i++)
-                cuts[i] = (int)(At(First+((long)i << RankBits))-origin);
-            cuts[blocks] = (int)(At(Last)-origin+1);
+            long r = First+((long)i<<WindowBits);
+            residualLow = Min(residualLow,slope*r-origin-windows[i+1]+1);
+            residualHigh = Max(residualHigh,slope*Min(Last,r+(1<<WindowBits)-1)-origin-windows[i]);
         }
+    }
+
+    // P_r = C*B+a, r = e*B+d. Then (k*e-C)*B = k*r-P_r-k*d+a.
+    // For any B>=b, bound d and a by the opposite tile's rank and prime.
+    internal long ResidualFloor(long b, PrimeTile opposite, long stop)
+    {
+        if (slope==0 || residualLow<=0 || b<=residualHigh-residualLow) return b;
+        long lower = residualLow-slope*(opposite.Last/b)+1;
+        if (lower<=0) return b;
+        long multiple = (residualHigh+opposite.High/b)/b;
+        return multiple==0 ? stop : Max(b,(lower+multiple-1)/multiple);
     }
 }
 
 public sealed partial class MirrorSweep
 {
     PrimeTile? larger, smaller;
+    readonly TileSieve sieve = new();
 
     void TileStep(List<Candidate> found, int workers, TimeSpan duration, CancellationToken token)
     {
         var c = Cursor;
         long width = c.Width;
         larger ??= new(c.Done, Min(c.Target, c.Done + width), c.DoneRank);
-        if (!larger.Ready) { larger.Extend(composite); return; }
+        if (!larger.Ready) { larger.Extend(sieve, workers); return; }
         if (c.Low == c.Done)
         {
             if (c.Before != c.DoneRank) throw new InvalidDataException("Mirror rank boundary");
             smaller = larger;
         }
         smaller ??= new(c.Low, Min(c.Done, c.Low + width), c.Before);
-        if (!smaller.Ready) { smaller.Extend(composite); return; }
+        if (!smaller.Ready) { smaller.Extend(sieve, workers); return; }
 
         long b = c.Base;
         long top = larger.Last;
@@ -125,24 +182,30 @@ public sealed partial class MirrorSweep
         => ScanWithJumps(larger!, smaller!, lane, stride, found);
 
     internal static SweepLane ScanWithJumps(PrimeTile large, PrimeTile small, SweepLane lane,
-        int stride, List<Candidate> found)
+        int stride, List<Candidate> found, bool rows = true, bool crossings = true)
     {
         long b = lane.Base;
         long next = BaseFloor(large, small, b);
+        if (rows && b>=1_000_000 && (Int128)b*b>large.High && next<=large.Last/2)
+        {
+            long stop = large.Last/2+1;
+            next = large.ResidualFloor(next,small,stop);
+            if (next<stop && small!=large) next = small.ResidualFloor(next,large,stop);
+        }
         if (next > b)
         {
             long steps = (next-b+stride-1)/stride;
             return new(b+steps*stride, 1);
         }
-        return ScanTile(large, small, lane, stride, found);
+        return ScanTile(large, small, lane, stride, found, rows:rows,crossings:crossings);
     }
 
-    // Called with b <= top/2, top <= pi(10^11). No solution in [b, result).
+    // Called with b <= top/2, top <= pi(10^12). No solution in [b, result).
     internal static long BaseFloor(PrimeTile large, PrimeTile small, long b)
     {
         long top = large.Last;
         // Avoid divisions while both rank windows are still wide.
-        if ((b <= top-large.First && b <= small.Last-small.First) || b*b <= top) return b;
+        if ((b <= top-large.First && b <= small.Last-small.First) || (Int128)b*b <= top) return b;
         // At every B >= b, m=eB+d and n=dB+e, where 0<=d<e and e>=2.
         long stop = top/2+1;
         if (b-1 > top-small.First) return stop;
@@ -156,13 +219,39 @@ public sealed partial class MirrorSweep
     }
 
     internal static SweepLane ScanTile(PrimeTile large, PrimeTile small, SweepLane lane,
-        int stride, List<Candidate> found, int budget = 32768, bool bands = true, bool rankBlocks = true)
+        int stride, List<Candidate> found, int budget = 32768, bool bands = true, bool rankBlocks = true,
+        bool windows = true, bool rows = true, bool crossings = true)
     {
         long b = lane.Base, m = Max(Max(lane.Rank, large.First), 2*b);
         long top = large.Last;
+        // b may reach 18,803,956,009. Its square need not fit in Int64.
+        Int128 square = (Int128)b*b;
+        if (windows && rankBlocks && bands && m <= top && small.First <= small.Last)
+        {
+            // p and q must have the same digit length. Split at the
+            // first rank of a longer q, even for an old partial cursor.
+            long weight = b;
+            if (square <= large.High)
+            {
+                long q = large.At(m);
+                while (weight <= q/b) weight *= b;
+            }
+            if (small.High < weight) return new(b+stride,1);
+            if (square > top || m >= square && (rows || b <= 128 || square > (small.Last-small.First)/64))
+            {
+                long end = top;
+                if (weight <= large.High/b && large.At(top) >= weight*b)
+                    end = large.LowerBound(m+1,top,weight*b)-1;
+                var next = square > top
+                    ? ScanRankRows(large, small, b, m, end, weight, stride, found, budget,crossings)
+                    : rows && b>64 && (b<=4096 || large!=small)
+                    ? ScanLongRows(large, small, b, m, end, weight, stride, found, budget)
+                    : ScanRankSuffixes(large, small, b, m, end, weight, stride, found, budget);
+                return next.Base != b && end < top ? new(b,end+1) : next;
+            }
+        }
         // m >= 2b and q < b² imply two digits for both q and m.
-        // The largest active b is at most pi(10^11)/2.
-        if (rankBlocks && bands && m <= top && b*b > large.High)
+        if (rankBlocks && bands && m <= top && square > large.High)
             return ScanTwoDigits(large, small, b, m, stride, found, budget);
         long place = 0;
         // For each prefix h of m=h*b+d, n=d*w+v, where w=b^digits(h)
@@ -206,7 +295,7 @@ public sealed partial class MirrorSweep
             for (long d = first; d <= last; d++)
             {
                 long n = d*w+v, rank = start+d;
-                if (budget-- <= 0) return new(b, rank);
+                if (budget-- <= 0 && d != first) return new(b, rank);
                 long q = large.At(rank);
                 if (q > end)
                 {
@@ -222,7 +311,7 @@ public sealed partial class MirrorSweep
                     }
                 }
                 long p = small.At(n);
-                if (p <= b || (q-p)%(b-1) != 0 || Rev(p,b) != q) continue;
+                if (p <= b || (q-p)%(b-1) != 0 || p%b > q/b || Rev(p,b) != q) continue;
                 Candidate hit = new(b,p,q,n,rank);
                 if (Qualifies(hit)) found.Add(hit);
             }
@@ -247,7 +336,9 @@ public sealed partial class MirrorSweep
             last=Min(last,(small.Last-e)/b);
             if (first>last) continue;
 
-            long lo=1, hi=b-1;
+            // Bound the leading digit before constructing p, even for short rows.
+            long lo=1, hi=Min(b-1,small.High/b);
+            if (hi<lo) return new(b+stride,1);
             if (last-first>=12)
             {
                 lo=Max(lo,small.RankBlock(first*b+e).Low/b);

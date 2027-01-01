@@ -4,7 +4,7 @@ using static System.Math;
 // a<c, P=ab+c < Q=cb+a. The stored axes still follow the product orientation.
 public partial class Search
 {
-    static long InverseDigit(long c,long b)
+    internal static long InverseDigit(long c,long b)
     {
         long r=b, s=c, x=0, y=1;
         while (s!=0)

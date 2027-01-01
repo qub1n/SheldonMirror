@@ -31,6 +31,55 @@ class CheckTray
         Check(rates.Measure(Sample(500, 800), 20, 2).Jobs[0].Seconds == null);
         Check(rates.Measure(Sample(500, 800), 21, 0).Speed == 0);
         Check(rates.Measure(Sample(500, 800), 22, 1).Speed == null);
+        Check(StatisticsForm.SkipCoverage(true,null) == "100 %");
+        Check(StatisticsForm.SkipCoverage(false,99.999999999999m) == "99,9999 %");
+        Check(StatisticsForm.SkipCoverage(false,0.000000000004123m) == "4,12×10⁻¹² %");
+        if (args is ["--dmin", var png, ..])
+        {
+            Application.SetHighDpiMode(HighDpiMode.SystemAware);
+            Application.EnableVisualStyles();
+            using var stats = new StatisticsForm(args.Length > 2 ? args[2] : "", showSkips: true);
+            stats.Opacity = 0;
+            stats.ShowInTaskbar = false;
+            stats.Show();
+            var pages = stats.Controls[0].Controls.OfType<TabControl>().Single();
+            Check(pages.SelectedIndex == 2);
+            var panel = pages.SelectedTab!.Controls[0];
+            var grid = panel.Controls.OfType<DataGridView>().Single();
+            var report = SkipReport.Read(Path.Combine(SkipReport.DefaultFolder, "dmin.json"));
+            int small = report.Bands(false,false).Count();
+            string wide = Path.Combine(SkipReport.DefaultFolder,WideReport.FileName);
+            var bands = File.Exists(wide) ? WideReport.Read(wide).Bands : [];
+            Check(report.Complete && grid.RowCount == small+bands.Count);
+            for (int i=0;i<bands.Count;i++)
+                if (!bands[i].Complete && bands[i].Best is { D: > 0 })
+                    Check(grid[1,small+i].Value!.ToString()!.StartsWith("≤"));
+            Check(grid[1,0].Value?.ToString() == "0");
+            Check(grid[3,0].Value?.ToString() == "100 %");
+            if (args.Length > 2)
+            {
+                var service = WideReport.Read(Path.Combine(args[2]+".dmin",WideReport.FileName));
+                for (int i=0;i<service.Bands.Count;i++)
+                {
+                    Check(grid[3,small+i].Value!.ToString()!.EndsWith('%'));
+                    Check(grid[4,small+i].Value!.ToString()!.EndsWith('%'));
+                    var b = service.Bands[i];
+                    Check(b.ActiveBudget <= b.Budget && b.AfterCuts is >= 0 and <= 100);
+                    Check(grid[6,small+i].Value!.ToString()==b.ActiveBudget?.ToString("N0",System.Globalization.CultureInfo.GetCultureInfo("cs-CZ")));
+                }
+            }
+            var options = panel.Controls[0].Controls.OfType<CheckBox>().ToList();
+            Check(options.Count == 2);
+            foreach (var box in options) box.Checked = true;
+            Check(grid[1,0].Value!.ToString()!.StartsWith(">"));
+            foreach (var box in options) box.Checked = false;
+            stats.PerformLayout();
+            using var screenshot = new Bitmap(stats.Width, stats.Height);
+            stats.DrawToBitmap(screenshot, new System.Drawing.Rectangle(System.Drawing.Point.Empty,stats.Size));
+            screenshot.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+            Console.WriteLine("D_min tray OK");
+            return;
+        }
         if (args.Length == 0) { Console.WriteLine("OK"); return; }
         Application.SetHighDpiMode(HighDpiMode.SystemAware); Application.EnableVisualStyles();
         rates = new RateWindow();

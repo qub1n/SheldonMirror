@@ -7,9 +7,10 @@ using System.Text;
 public sealed class Ledger : IDisposable
 {
     const string Version = "box-1";
-    const string Engine = "product-bands-1";
+    const string Engine = "mirror-general-1";
     readonly SqliteConnection db;
     readonly string folder;
+    readonly string skipFolder;
     readonly Lock gate = new();
     readonly FileStream? owner;
     static readonly JsonSerializerOptions Options = new()
@@ -23,6 +24,7 @@ public sealed class Ledger : IDisposable
     public Ledger(string path, bool readOnly = false)
     {
         folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        skipFolder = Path.GetFullPath(path) + ".dmin";
         if (!readOnly)
         {
             Directory.CreateDirectory(folder);
@@ -111,7 +113,7 @@ public sealed class Ledger : IDisposable
         while (!stopping.IsCancellationRequested)
         {
             using var batch = CancellationTokenSource.CreateLinkedTokenSource(stopping);
-            var work = Task.Run(() => Run(workers, batch));
+            var work = Task.Run(() => RunMirrors(workers, batch.Token));
             int next = workers;
             while (!work.IsCompleted && !stopping.IsCancellationRequested)
             {
@@ -123,6 +125,33 @@ public sealed class Ledger : IDisposable
             if (next == workers || stopping.IsCancellationRequested) return;
             workers = WorkerSetting.Read(next, settings);
         }
+    }
+    // The Windows service runs only the general sweep. Its completion
+    // must not reactivate the product queue or the minimum-skip search.
+    public void RunMirrors(int threads, CancellationToken token)
+    {
+        if (threads < 1) throw new ArgumentOutOfRangeException(nameof(threads));
+        Log($"start threads={threads} engine={Engine} mode=mirrors-only {Status()}");
+        Publish();
+        BeginSweep();
+        Log($"schedule small=0 product=0 score=0 mirrors={threads} dmin=0 restoredLanes={sweep!.Cursor.Lanes?.Length ?? 0}");
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            while (!token.IsCancellationRequested && !sweep.Finished)
+            {
+                var previous = sweep.Cursor;
+                SweepSlice(token, threads);
+                var current = sweep.Cursor;
+                if (current.Done != previous.Done || clock.Elapsed.TotalMinutes >= 1)
+                {
+                    Log($"mirror progress done={current.Done} target={current.Target} low={current.Low} base={current.Base} lanes={current.Lanes?.Length ?? 0}");
+                    clock.Restart();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { Log($"stop mirrors-only finished={sweep.Finished}"); }
     }
     public string Status()
     {
@@ -162,25 +191,59 @@ public sealed class Ledger : IDisposable
     }
 
     MirrorSweep? sweep;
+    internal void SeedSkips(SkipSweep target)
+    {
+        lock (gate)
+        {
+            foreach (var r in Rows("SELECT b,p,q,n,m,piP,piQ FROM hits WHERE state<>'unresolved' AND piP>=n AND piQ>=m"))
+                if (SkipHit.FromRanks(long.Parse(r[0]),long.Parse(r[1]),long.Parse(r[2]),long.Parse(r[3]),
+                        long.Parse(r[4]),long.Parse(r[5]),long.Parse(r[6])) is { } hit) target.Offer(hit);
+        }
+    }
     void BeginSweep()
     {
         var row = Rows("SELECT position,checksum,refs FROM mirror_progress WHERE id=1").SingleOrDefault();
         if (row != null && Hash(row[0]) != row[1]) throw new InvalidDataException("Mirror cursor checksum mismatch");
         sweep = new(long.Parse(Rows("SELECT lim FROM config").Single()[0]),
             row == null ? null : Parse<SweepCursor>(row[0]), row?[2] == "1");
+        Log($"mirror sweep done={sweep.Cursor.Done} rank={sweep.Cursor.DoneRank} target={sweep.Cursor.Target} width={sweep.Cursor.Width}");
     }
 
     void SweepSlice(CancellationToken token, int parallelism = 1)
     {
         bool importing = !sweep!.ReferencesChecked;
         var found = sweep.Advance(TimeSpan.FromMilliseconds(300), token, parallelism);
+        // Verify outside the write transaction. On cancellation the saved
+        // cursor still precedes this slice and BeginSweep will reload it.
+        List<(Candidate Hit, Evidence Check)> products = [];
+        for (int i=found.Count-1; i>=0; i--)
+        {
+            if (MirrorSweep.ProductMatch(found[i]) is not { } oriented) continue;
+            found.RemoveAt(i);
+            var check = new Verifier(token).Verify(oriented);
+            if (check.State == "rejected")
+                check = check with { State="unresolved", Backend="sweep disagreement: " + check.Backend };
+            products.Add((oriented,check));
+        }
         string data = Json(sweep.Cursor);
         lock (gate)
         {
             using var tx = db.BeginTransaction();
-            foreach (var hit in found) Mirror(hit, importing && hit.Q <= 400000000 ? "survey + sieve" : "sieve");
+            foreach (var hit in found)
+                Mirror(hit, importing && hit.Q <= 400000000 ? "survey + sieve" : "sieve");
+            foreach (var (c, e) in products)
+            {
+                Exec("""
+                    INSERT INTO hits VALUES('mirror-sweep',@0,@1,@2,@3,@4,@5,@6,@7,@8)
+                    ON CONFLICT(b,p,q,n,m) DO UPDATE SET state=excluded.state,
+                        piP=excluded.piP,piQ=excluded.piQ,backend=excluded.backend
+                    WHERE hits.state NOT IN ('confirmed','control')
+                    """,c.B,c.P,c.Q,c.N,c.M,e.State,e.PiP,e.PiQ,e.Backend);
+                Log($"mirror product {c} {e}");
+            }
             Exec("INSERT OR REPLACE INTO mirror_progress VALUES(1,@0,@1,@2)", data, Hash(data), sweep.ReferencesChecked ? 1 : 0);
             tx.Commit();
+            if (products.Count != 0) Publish();
         }
     }
 
@@ -189,7 +252,7 @@ public sealed class Ledger : IDisposable
         if (e.PiP is long a && e.PiQ is long d)
         {
             Candidate actual = c.P < c.Q ? c with { N = a, M = d } : new(c.B, c.Q, c.P, d, a);
-            if (MirrorSweep.Qualifies(actual)) Mirror(actual, e.Backend);
+            if (MirrorSweep.Qualifies(actual) && MirrorSweep.ProductMatch(actual)==null) Mirror(actual, e.Backend);
         }
         Exec("INSERT OR REPLACE INTO hits VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@8,@9)",
              id, c.B, c.P, c.Q, c.N, c.M, e.State, e.PiP, e.PiQ, e.Backend);
@@ -201,7 +264,7 @@ public sealed class Ledger : IDisposable
               SELECT 1 FROM hits WHERE root=@0 AND state='unresolved') THEN 'unresolved' ELSE @1 END WHERE id=@0
             """, id, state);
     }
-    public void Run(int threads, CancellationTokenSource stop, bool first = false)
+    public void Run(int threads, CancellationTokenSource stop, bool first = false, bool includeSkips = false)
     {
         var token = stop.Token;
         var clock = Stopwatch.StartNew();
@@ -226,7 +289,7 @@ public sealed class Ledger : IDisposable
                 Exec("UPDATE hits SET piQ=@0 WHERE rowid=@1 AND piP=@2", e.PiQ, long.Parse(row[0]), e.PiP);
                 var actual = c.P < c.Q ? c with { N = e.PiP.Value, M = e.PiQ.Value }
                     : new(c.B, c.Q, c.P, e.PiQ.Value, e.PiP.Value);
-                if (MirrorSweep.Qualifies(actual)) Mirror(actual, e.Backend);
+                if (MirrorSweep.Qualifies(actual) && MirrorSweep.ProductMatch(actual)==null) Mirror(actual, e.Backend);
                 tx.Commit();
             }
             foreach (var r in Rows("SELECT root,b,p,q,n,m FROM hits WHERE state='unresolved'"))
@@ -240,8 +303,23 @@ public sealed class Ledger : IDisposable
             Publish();
             foreach (var r in Rows("SELECT id FROM roots WHERE state='unresolved'")) Finish(r[0], "completed");
             var queue = new SearchSchedule();
-            var split = SearchSchedule.Roles(threads);
-            Log($"schedule small={split.Small} product={split.Direct} score={split.Score} mirrors={split.Mirrors} limit={SearchSchedule.PriorityLimit}");
+            long maximum = long.Parse(Rows("SELECT lim FROM config").Single()[0]);
+            SkipSweep? wide = null;
+            if (includeSkips && maximum >= SkipSweep.Start)
+            {
+                try
+                {
+                    var cursor = new SkipSweep(skipFolder,maximum);
+                    SeedSkips(cursor);
+                    cursor.Save();
+                    if (!cursor.Finished) wide = cursor;
+                }
+                catch (Exception ex) { Log($"D_min pending until restart: {ex}"); }
+            }
+            int skipThreads = wide == null ? 0 : Math.Min(2,threads-1);
+            int primary = threads-skipThreads;
+            var split = SearchSchedule.Roles(primary);
+            Log($"schedule small={split.Small} product={split.Direct} score={split.Score} mirrors={split.Mirrors} dmin={skipThreads} limit={SearchSchedule.PriorityLimit}");
             int active = 0;
             void Register(SearchSchedule.Root root, List<Box> boxes)
             {
@@ -257,22 +335,68 @@ public sealed class Ledger : IDisposable
                 if (Hash(row[1]) != row[2]) throw new IOException("Checkpoint checksum mismatch");
                 var boxes = Parse<List<Box>>(row[1]);
                 long upper = boxes[0].To;
-                int capacity = upper <= SearchSchedule.PriorityLimit || pending.Count < threads
-                    ? Math.Max(1, SearchSchedule.Split(threads).Small + split.Mirrors) : 1;
+                int capacity = upper <= SearchSchedule.PriorityLimit || pending.Count < primary
+                    ? Math.Max(1, SearchSchedule.Split(primary).Small + split.Mirrors) : 1;
                 if (boxes[0].K == 2) capacity = Math.Max(capacity,split.Direct);
                 var root = new SearchSchedule.Root(row[0], upper, capacity, Parse<Dictionary<string, long>>(row[3]), boxes[0].K);
                 foreach (var part in WorkPartition.Divide(boxes, capacity)) Register(root, part);
             }
             if (sweep == null) BeginSweep();
+            // Keep at least one thread for the ordinary search. At a limit
+            // of one it alternates all three searches on the same thread.
             using var swept = new ManualResetEventSlim();
+            int skipFailed = 0;
+            var saveGate = new Lock();
+            var sinceSave = Stopwatch.StartNew();
+            var sinceSeed = Stopwatch.StartNew();
+            void SaveSkips(bool force)
+            {
+                lock (saveGate)
+                {
+                    if (!force && sinceSave.ElapsedMilliseconds < 2000) return;
+                    if (sinceSeed.Elapsed.TotalMinutes >= 1)
+                    {
+                        SeedSkips(wide!);
+                        sinceSeed.Restart();
+                    }
+                    wide!.Save();
+                    sinceSave.Restart();
+                }
+            }
             void Worker(int worker)
             {
-                bool dedicated = worker >= threads - split.Mirrors;
+                bool firstSkip = true;
+                bool SkipSlice()
+                {
+                    if (wide == null || Volatile.Read(ref skipFailed) != 0) return false;
+                    try
+                    {
+                        if (!wide.Advance(TimeSpan.FromMilliseconds(250),token,firstSkip
+                            ? low => Log($"worker={worker} policy=dmin from={low}") : null)) return false;
+                        firstSkip = false;
+                        bool finished = wide.Finished;
+                        SaveSkips(finished);
+                        return !finished;
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                    catch (Exception ex)
+                    {
+                        if (Interlocked.Exchange(ref skipFailed,1) == 0) Log($"D_min pending until restart: {ex}");
+                        return false;
+                    }
+                }
+                if (worker >= primary)
+                {
+                    while (!token.IsCancellationRequested && SkipSlice()) { }
+                    // If the queue is exhausted or only one band remains,
+                    // the spare thread can help with ordinary search jobs.
+                }
+                bool dedicated = worker < primary && worker >= primary - split.Mirrors;
                 if (dedicated)
                 {
                     // The coordinator participates in Parallel.For. Reserve its other
                     // CPU slots until the sweep finishes, then reuse all of them.
-                    if (worker == threads - 1)
+                    if (worker == primary - 1)
                     {
                         while (!token.IsCancellationRequested && !sweep!.Finished)
                             SweepSlice(token, split.Mirrors);
@@ -285,7 +409,8 @@ public sealed class Ledger : IDisposable
                 bool firstClaim = true;
                 while (!token.IsCancellationRequested)
                 {
-                    bool scanning = threads == 1 && !sweep!.Finished;
+                    bool skipping = threads == 1 && SkipSlice();
+                    bool scanning = worker == 0 && primary == 1 && !sweep!.Finished;
                     if (scanning) SweepSlice(token);
                     SearchSchedule.Job? job;
                     lock (gate)
@@ -297,7 +422,7 @@ public sealed class Ledger : IDisposable
                             if (job.Root.Active++ == 0)
                                 Exec("UPDATE roots SET state='running' WHERE id=@0", job.Root.Id);
                         }
-                        else if (active == 0 && !scanning) return;
+                        else if (active == 0 && !scanning && !skipping) return;
                     }
                     if (job == null)
                     {
@@ -392,7 +517,15 @@ public sealed class Ledger : IDisposable
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { }
                 catch { stop.Cancel(); throw; }
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
-            Task.WhenAll(workers).GetAwaiter().GetResult();
+            try { Task.WhenAll(workers).GetAwaiter().GetResult(); }
+            finally
+            {
+                if (wide != null && skipFailed == 0)
+                {
+                    try { SaveSkips(true); }
+                    catch (Exception ex) { Log($"D_min checkpoint pending: {ex}"); }
+                }
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally

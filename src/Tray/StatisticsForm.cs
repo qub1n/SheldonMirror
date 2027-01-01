@@ -3,7 +3,7 @@ using System.Globalization;
 using System.ServiceProcess;
 using MirrorStats;
 
-internal sealed class StatisticsForm : Form
+internal sealed partial class StatisticsForm : Form
 {
     static readonly Color Ink = Color.FromArgb(21, 40, 62), Muted = Color.FromArgb(72, 94, 115),
         Accent = Color.FromArgb(0, 112, 99), Paper = Color.FromArgb(241, 245, 249);
@@ -108,7 +108,7 @@ internal sealed class StatisticsForm : Form
         return panel;
     }
 
-    public StatisticsForm(string path)
+    public StatisticsForm(string path, bool showSkips = false)
     {
         database = path;
         Text = "SheldonMirror · Statistiky hledání";
@@ -117,8 +117,8 @@ internal sealed class StatisticsForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 9.5f);
         BackColor = Paper; ForeColor = Ink;
-        ClientSize = new Size(1110, 822); MinimumSize = new Size(820, 610);
-        var layout = MakeLayout(1, 56, 110, 40, -60, 30, -40, 32);
+        ClientSize = new Size(showSkips ? 1430 : 1110, 822); MinimumSize = new Size(820, 610);
+        var layout = MakeLayout(1, 56, 110, 0, 40, -60, 30, -40, 32);
         Controls.Add(layout);
         var head = MakeLayout(2, -100);
         head.BackColor = Ink; head.Padding = new Padding(20, 0, 20, 0);
@@ -151,14 +151,14 @@ internal sealed class StatisticsForm : Form
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.Controls.Add(jobsTitle, 0, 0); top.Controls.Add(all, 1, 0);
-        layout.Controls.Add(top, 0, 2);
+        layout.Controls.Add(top, 0, 3);
         jobs.Add("Stav", 93, false); jobs.Add("Rozsah max(p, q)", 150, false); jobs.Add("Číslic", 62);
         jobs.Add("Základ b", 160); jobs.Add("Boxy", 110); jobs.Add("Boxů/s", 85);
         jobs.Add("Pokrytí", 92); jobs.Add("Zbývá asi", 101);
         jobs.Margin = hits.Margin = new Padding(20, 0, 20, 0);
-        layout.Controls.Add(jobs, 0, 3);
+        layout.Controls.Add(jobs, 0, 4);
         detail.Margin = footer.Margin = new Padding(20, 0, 20, 0);
-        layout.Controls.Add(detail, 0, 4);
+        layout.Controls.Add(detail, 0, 5);
         var bottom = MakeLayout(3, -100);
         bottom.Padding = new Padding(20, 0, 17, 0);
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -167,7 +167,8 @@ internal sealed class StatisticsForm : Form
         bottom.Controls.Add(hitsTitle, 0, 0); bottom.Controls.Add(newer, 1, 0); bottom.Controls.Add(older, 2, 0);
         var tabs = new TabControl { Dock = DockStyle.Fill, Margin = new Padding(20, 0, 20, 0) };
         tabs.TabPages.AddRange([strictTab, mirrorTab]);
-        layout.Controls.Add(tabs, 0, 5);
+        layout.Controls.Add(tabs, 0, 6);
+        AddSkipTab(tabs, layout, showSkips);
         var strictPanel = MakeLayout(1, 34, -100);
         strictTab.Controls.Add(strictPanel);
         strictPanel.Controls.Add(bottom, 0, 0);
@@ -205,7 +206,7 @@ internal sealed class StatisticsForm : Form
         closest.CheckedChanged += (_, _) => { if (snapshot != null) RenderMirrors(snapshot); };
         mirrorPanel.Controls.Add(mirrors, 0, 1);
         radix.CheckedChanged += (_, _) => { if (snapshot != null) RenderMirrors(snapshot); };
-        layout.Controls.Add(footer, 0, 6);
+        layout.Controls.Add(footer, 0, 7);
         all.CheckedChanged += (_, _) => { if (snapshot != null) Render(snapshot, running); };
         older.Click += async (_, _) => { if (!reading) { page++; await RefreshAsync(); } };
         newer.Click += async (_, _) => { if (!reading && page > 0) { page--; await RefreshAsync(); } };
@@ -219,7 +220,7 @@ internal sealed class StatisticsForm : Form
         base.OnLoad(e);
         var area = Screen.FromControl(this).WorkingArea;
         if (Width > area.Width || Height > area.Height) WindowState = FormWindowState.Maximized;
-        foreach (var grid in new[] { jobs, hits })
+        foreach (var grid in new[] { jobs, hits, skips })
         {
             grid.RowTemplate.Height = grid.Font.Height + 3;
             grid.ColumnHeadersHeight = grid.Font.Height + 10;
@@ -229,6 +230,7 @@ internal sealed class StatisticsForm : Form
     async Task RefreshAsync()
     {
         if (reading || WindowState == FormWindowState.Minimized) return;
+        if (skipTab.Visible) RefreshSkips();
         reading = true;
         try
         {
@@ -255,17 +257,17 @@ internal sealed class StatisticsForm : Form
     static string N(long x) => x.ToString("N0", Czech);
     static string Speed(double? x) => x.HasValue ? x.Value.ToString("N0", Czech) : "Měřím…";
     static string Range(long lo, long hi) => lo == hi ? N(lo) : $"{N(lo)}–{N(hi)}";
-    static string Interval(MirrorStats.Region root)
+    static string Interval(MirrorStats.Region root) => root.K == 0 ? "p < 17" : Interval(root.From, root.To);
+    static string Interval(long from, long to)
     {
-        if (root.K == 0) return "p < 17";
-        string a = root.From.ToString(), b = root.To.ToString();
+        string a = from.ToString(), b = to.ToString();
         if (a == "1" + new string('0', a.Length - 1) && b == new string('9', a.Length))
         {
             string Exponent(int n) => new string(n.ToString().Select(c => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c - '0']).ToArray());
             return $"10{Exponent(a.Length - 1)} až < 10{Exponent(a.Length)}";
         }
-        if (root.From == Max && root.To == Max) return "10¹⁸";
-        return Range(root.From, root.To);
+        if (from == Max && to == Max) return "10¹⁸";
+        return Range(from, to);
     }
     const long Max = 1_000_000_000_000_000_000;
     static string Eta(double? seconds)
