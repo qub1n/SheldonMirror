@@ -4,6 +4,8 @@ Proč právě **73**? Je to 21. prvočíslo a $7\cdot3=21$. Obrácením číslic
 
 SheldonMirror je vyhledávač v C# pro .NET 10. Hledá další takovou dvojici ve všech celočíselných základech od 2. V desítkové soustavě [Pomerance a Spicer dokázali jedinečnost 73](docs/literature.md). **Přes všechny základy zůstává otázka otevřená.**
 
+**[Sheldonovo zrcadlo – matematika a program (PDF, 12 stran)](docs/Sheldonovo-zrcadlo-matematicka-teorie.pdf)** ukazuje, jak se vzorce používají při hledání se součinem i bez něj. Obsahuje nákresy, naměřená zrychlení a odkazy na konkrétní řádky zdrojového kódu.
+
 ## Co hledáme
 
 V základu $b$ značí $R_b(x)$ obrácení číslic a $P_b(x)$ jejich součin. Funkce $\pi(x)$ počítá prvočísla nejvýše rovná $x$. Hledáme dvě prvočísla $p,q$ a jejich pořadí $n,m$ tak, aby
